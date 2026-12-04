@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0f766e">
+<meta name="robots" content="noindex, nofollow">
+<meta name="apple-mobile-web-app-title" content="今樂打卡">
+<title>今樂日照 打卡</title>
+<style>
+  :root{
+    --bg:#f5f7f6; --card:#fff; --ink:#1f2a2a; --muted:#6b7a78;
+    --in:#0f766e; --in-soft:#d9f0ec; --out:#c2410c; --out-soft:#fbe5d9;
+    --line:#e3e8e7; --warn:#b45309;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
+  .wrap{max-width:460px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;
+    padding:calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + 18px)}
+  header{display:flex;justify-content:space-between;align-items:center}
+  .org{font-size:15px;color:var(--muted);letter-spacing:.05em}
+  .who{font-size:22px;font-weight:700;margin-top:2px}
+  .link{background:none;border:0;color:var(--muted);font-size:14px;padding:8px;text-decoration:underline}
+  .clock{text-align:center;margin:26px 0 6px}
+  .clock .t{font-size:64px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:.02em;line-height:1}
+  .clock .d{font-size:17px;color:var(--muted);margin-top:8px}
+  .gps{display:flex;align-items:center;justify-content:center;gap:8px;font-size:15px;color:var(--muted);
+    margin:10px 0 22px;min-height:22px;text-align:center}
+  .dot{width:10px;height:10px;border-radius:50%;background:#cbd5d3;flex:none}
+  .dot.ok{background:#16a34a}.dot.wait{background:#eab308;animation:pulse 1s infinite}.dot.bad{background:#dc2626}
+  @keyframes pulse{50%{opacity:.3}}
+  .btns{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .punch{border:0;border-radius:24px;padding:30px 8px;font-size:30px;font-weight:800;color:#fff;
+    display:flex;flex-direction:column;align-items:center;gap:6px;box-shadow:0 6px 18px rgba(0,0,0,.12);
+    transition:transform .08s, opacity .2s}
+  .punch small{font-size:15px;font-weight:500;opacity:.9}
+  .punch:active{transform:scale(.97)}
+  .punch.in{background:var(--in)} .punch.out{background:var(--out)}
+  .punch.next{outline:4px solid rgba(0,0,0,.08);outline-offset:3px}
+  .punch.dim{opacity:.55}
+  .punch:disabled{opacity:.4}
+  .hint{text-align:center;color:var(--muted);font-size:14px;margin-top:12px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 16px;margin-top:22px}
+  .card h3{margin:0 0 6px;font-size:15px;color:var(--muted);font-weight:600}
+  .rec{display:flex;gap:12px;padding:10px 0;border-top:1px solid var(--line);align-items:flex-start}
+  .rec:first-of-type{border-top:0}
+  .tag{font-size:13px;font-weight:700;padding:3px 8px;border-radius:8px;flex:none;margin-top:2px}
+  .tag.in{background:var(--in-soft);color:var(--in)} .tag.out{background:var(--out-soft);color:var(--out)}
+  .rec .tm{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+  .rec .pl{font-size:13px;color:var(--muted);margin-top:2px;word-break:break-all}
+  .rec .nt{font-size:13px;color:var(--warn);margin-top:2px}
+  .empty{color:var(--muted);font-size:15px;padding:6px 0}
+  /* login */
+  .login h1{font-size:26px;margin:30px 0 6px}
+  .login p{color:var(--muted);margin:0 0 24px;font-size:15px}
+  label{display:block;font-size:15px;font-weight:600;margin:16px 0 6px}
+  input{width:100%;font-size:22px;padding:14px 16px;border:1.5px solid var(--line);border-radius:14px;background:#fff}
+  input:focus{outline:none;border-color:var(--in)}
+  .primary{width:100%;margin-top:26px;border:0;border-radius:16px;background:var(--in);color:#fff;
+    font-size:20px;font-weight:700;padding:16px}
+  .err{color:#b91c1c;font-size:15px;margin-top:14px;min-height:20px}
+  /* overlay */
+  .ov{position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;
+    color:#fff;text-align:center;padding:30px;z-index:9}
+  .ov.show{display:flex}
+  .ov.in{background:var(--in)} .ov.out{background:var(--out)} .ov.busy{background:rgba(20,30,30,.78)} .ov.fail{background:#7f1d1d}
+  .ov .big{font-size:84px;line-height:1}
+  .ov .ttl{font-size:30px;font-weight:800;margin-top:14px}
+  .ov .sub{font-size:20px;margin-top:10px;font-variant-numeric:tabular-nums}
+  .ov .pl{white-space:pre-line;font-size:15px;opacity:.9;margin-top:12px;max-width:360px}
+  .ov button{margin-top:30px;background:rgba(255,255,255,.2);border:2px solid rgba(255,255,255,.7);color:#fff;
+    border-radius:14px;font-size:18px;padding:12px 36px}
+  .spin{width:64px;height:64px;border:6px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;
+    animation:sp 0.9s linear infinite}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .demo{position:fixed;top:0;left:0;right:0;background:#fde68a;color:#78350f;font-size:12px;text-align:center;padding:3px}
+  .stats{display:flex;gap:8px;flex-wrap:wrap;margin:2px 0 8px}
+  .chip{font-size:14px;font-weight:600;padding:5px 10px;border-radius:999px;background:#eef2f1;color:var(--muted)}
+  .chip.bad{background:#fde2e2;color:#b91c1c}.chip.good{background:#dcfce7;color:#15803d}.chip.ot{background:#e0e7ff;color:#3730a3}
+  .tag.mk{background:#ede9fe;color:#6d28d9}
+  .sec{width:100%;margin-top:14px;border:1.5px solid var(--line);background:#fff;color:var(--ink);border-radius:16px;
+    font-size:17px;font-weight:600;padding:14px}
+  .back{background:none;border:0;font-size:17px;color:var(--in);padding:8px 0;font-weight:600}
+  .quota{display:flex;align-items:baseline;gap:8px;margin:14px 0 4px}
+  .quota b{font-size:34px}.quota span{color:var(--muted)}
+  .seg{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .seg button{border:1.5px solid var(--line);background:#fff;border-radius:14px;font-size:19px;font-weight:700;padding:13px;color:var(--muted)}
+  .seg button.on.in{border-color:var(--in);background:var(--in-soft);color:var(--in)}
+  .seg button.on.out{border-color:var(--out);background:var(--out-soft);color:var(--out)}
+  textarea{width:100%;font-size:17px;padding:12px 14px;border:1.5px solid var(--line);border-radius:14px;min-height:80px;font-family:inherit}
+  input[type=date],input[type=time]{font-size:19px;-webkit-appearance:none;appearance:none;min-height:54px}
+  .st{font-size:13px;font-weight:700;padding:3px 9px;border-radius:8px;flex:none}
+  .st.P{background:#fef3c7;color:#92400e}.st.F{background:#dcfce7;color:#15803d}.st.REJ{background:#fee2e2;color:#b91c1c}
+  .ok{color:#15803d;font-size:15px;margin-top:14px;min-height:20px}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div id="demoBar" class="demo" hidden>展示模式：未連接 Ragic，資料不會寫入</div>
+
+<!-- 登入（只需第一次） -->
+<div id="vLogin" class="wrap login" hidden>
+  <div class="org">今樂日照</div>
+  <h1>第一次使用</h1>
+  <p>輸入一次就好，之後打開直接打卡。</p>
+  <label for="inId">員工編號</label>
+  <input id="inId" autocapitalize="characters" autocomplete="off" placeholder="例：JL00006">
+  <label for="inPin">手機末四碼</label>
+  <input id="inPin" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="••••">
+  <button class="primary" id="btnLogin">開始使用</button>
+  <div class="err" id="loginErr"></div>
+</div>
+
+<!-- 打卡 -->
+<div id="vMain" class="wrap" hidden>
+  <header>
+    <div><div class="org">今樂日照</div><div class="who" id="who"></div></div>
+    <button class="link" id="btnLogout">不是我</button>
+  </header>
+
+  <div class="clock"><div class="t" id="clk">--:--</div><div class="d" id="dt"></div></div>
+  <div class="gps"><span class="dot" id="gDot"></span><span id="gTxt">準備定位…</span></div>
+
+  <div class="btns">
+    <button class="punch in" id="bIn"><span>上班</span><small>按一下打卡</small></button>
+    <button class="punch out" id="bOut"><span>下班</span><small>按一下打卡</small></button>
+  </div>
+  <div class="hint" id="hint"></div>
+
+  <div class="card">
+    <h3>今天的打卡</h3>
+    <div class="stats" id="stats"></div>
+    <div id="list"><div class="empty">載入中…</div></div>
+  </div>
+  <button class="sec" id="btnMk" hidden>忘記打卡？申請補卡</button>
+</div>
+
+<!-- 補卡申請 -->
+<div id="vMk" class="wrap" hidden>
+  <div><button class="back" id="mkBack">‹ 返回打卡</button></div>
+  <h2 style="margin:6px 0 0;font-size:24px">補卡申請</h2>
+  <div class="quota"><b id="mkLeft">-</b><span id="mkQuota">本月剩餘次數</span></div>
+  <div style="color:var(--muted);font-size:14px">每月最多補卡 <span id="mkLimit">3</span> 次，送出後由主管在 Ragic 簽核，核准後自動寫入打卡紀錄。</div>
+
+  <label for="mkDate">補卡日期</label>
+  <input type="date" id="mkDate">
+  <label>補哪一個卡</label>
+  <div class="seg"><button class="in on" data-k="in" id="mkIn">上班</button><button class="out" data-k="out" id="mkOut">下班</button></div>
+  <label for="mkTime">實際時間</label>
+  <input type="time" id="mkTime" value="08:00">
+  <label for="mkReason">原因</label>
+  <textarea id="mkReason" placeholder="例：手機沒電、忘記打卡"></textarea>
+  <button class="primary" id="mkSend">送出申請</button>
+  <div class="err" id="mkErr"></div><div class="ok" id="mkOk"></div>
+
+  <div class="card">
+    <h3>我的補卡申請</h3>
+    <div id="mkList"><div class="empty">載入中…</div></div>
+  </div>
+</div>
+
+<div class="ov" id="ov">
+  <div id="ovIcon"></div>
+  <div class="ttl" id="ovTtl"></div>
+  <div class="sub" id="ovSub"></div>
+  <div class="pl" id="ovPl"></div>
+  <button id="ovBtn" hidden>好</button>
+</div>
+
+<script>
+/* ===== 設定：若網頁不是由 Apps Script 直接提供（例如放 GitHub Pages），填入 Apps Script 部署網址 ===== */
+const API_URL = 'https://script.google.com/macros/s/AKfycbymu-OOz9m9HkZ9Z2RvPkseMp9FR_tvgS9TIO9_dT4UZhMHz808szm4aG_vztBMByd9/exec';
+/* ================================================================================================ */
+
+const $ = id => document.getElementById(id);
+let memUser = null;  // 瀏覽器不給存時的備援
+const store = {
+  get(){ try{ return JSON.parse(localStorage.getItem('jl_punch_user')||'null'); }catch(e){ return memUser; } },
+  set(v){ memUser = v; try{ localStorage.setItem('jl_punch_user', JSON.stringify(v)); }catch(e){} },
+  clear(){ memUser = null; try{ localStorage.removeItem('jl_punch_user'); }catch(e){} }
+};
+const inGAS = typeof google !== 'undefined' && google.script && google.script.run;
+const DEMO = !inGAS && !API_URL;
+if (DEMO) $('demoBar').hidden = false;
+
+/* ---------- 手機識別碼：第一次開啟時產生並存在手機，用來綁定員工（防代打卡） ---------- */
+let memDev = null;
+function deviceId(){
+  let d = null;
+  try{ d = localStorage.getItem('jl_device'); }catch(e){}
+  d = d || memDev;
+  if (!d){
+    d = (window.crypto && crypto.randomUUID) ? crypto.randomUUID()
+      : Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+    try{ localStorage.setItem('jl_device', d); }catch(e){}
+  }
+  memDev = d;
+  return d;
+}
+
+/* ---------- 後端呼叫 ---------- */
+function call(req){
+  req = Object.assign({ deviceId: deviceId(), ua: navigator.userAgent }, req);
+  if (inGAS) return new Promise((ok, no) =>
+    google.script.run.withSuccessHandler(ok).withFailureHandler(e => no(e)).api(req));
+  if (API_URL) return fetch(API_URL, { method:'POST', body: JSON.stringify(req) }).then(r => r.json());
+  return demoApi(req);
+}
+
+/* ---------- 定位：開頁就先抓，按下去幾乎不用等 ---------- */
+let pos = null, posAt = 0, watching = false;
+function setGps(state, text){ $('gDot').className = 'dot ' + state; $('gTxt').textContent = text; }
+function startGps(){
+  if (!navigator.geolocation){ setGps('bad','這支手機不支援定位'); return; }
+  if (watching) return; watching = true;
+  setGps('wait','定位中…');
+  navigator.geolocation.watchPosition(p => {
+    pos = p.coords; posAt = Date.now();
+    setGps('ok', '已定位（誤差約 ' + Math.round(pos.accuracy) + ' 公尺）');
+  }, err => {
+    watching = false;
+    setGps('bad', err.code === 1 ? '請允許「位置」權限才能打卡' : '定位失敗，請到戶外或開啟 GPS');
+  }, { enableHighAccuracy:true, maximumAge:10000, timeout:20000 });
+}
+function getFreshPos(){
+  if (pos && Date.now() - posAt < 30000) return Promise.resolve(pos);
+  return new Promise((ok, no) => navigator.geolocation.getCurrentPosition(
+    p => { pos = p.coords; posAt = Date.now(); ok(pos); },
+    e => no(new Error(e.code === 1 ? '沒有定位權限。請到手機設定允許此網頁使用「位置」。' : '抓不到定位，請確認 GPS 已開啟再試一次。')),
+    { enableHighAccuracy:true, maximumAge:10000, timeout:15000 }));
+}
+
+/* ---------- 畫面 ---------- */
+function tick(){
+  const n = new Date();
+  $('clk').textContent = n.toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit',hour12:false});
+  $('dt').textContent = n.toLocaleDateString('zh-TW',{month:'long',day:'numeric',weekday:'long'});
+}
+function hhmm(t){ const m = String(t||'').match(/(\d{1,2}:\d{2})/); return m ? m[1] : t; }
+function render(punches){
+  const list = $('list');
+  if (!punches || !punches.length){
+    list.innerHTML = '<div class="empty">今天還沒有打卡</div>';
+  } else {
+    list.innerHTML = punches.map(p => {
+      const isIn = p.kind === '上班打卡', mk = /補卡#/.test(p.note||'');
+      return `<div class="rec"><span class="tag ${isIn?'in':'out'}">${isIn?'上班':'下班'}</span>${mk?'<span class="tag mk">補卡</span>':''}
+        <div><div class="tm">${esc(hhmm(p.time))}</div><div class="pl">${esc(p.place||'')}</div>
+        ${p.note&&!mk?`<div class="nt">${esc(p.note)}</div>`:''}</div></div>`;
+    }).join('');
+  }
+  // 提示下一個該按的按鈕
+  const last = punches && punches.length ? punches[punches.length-1].kind : null;
+  const nextIn = last !== '上班打卡';
+  $('bIn').classList.toggle('next', nextIn);  $('bIn').classList.toggle('dim', !nextIn);
+  $('bOut').classList.toggle('next', !nextIn); $('bOut').classList.toggle('dim', nextIn);
+  $('hint').textContent = !last ? '' : nextIn ? '已下班，下次上班請按「上班」' : '上班中，下班時請按「下班」';
+}
+function renderStats(st){
+  const el = $('stats'); if (!st){ el.innerHTML=''; return; }
+  const c = [];
+  if (st.late != null) c.push(st.late > 0 ? `<span class="chip bad">遲到 ${st.late} 分</span>` : `<span class="chip good">準時上班</span>`);
+  if (st.early != null && st.early > 0) c.push(`<span class="chip bad">早退 ${st.early} 分</span>`);
+  if (st.ot != null && st.ot > 0) c.push(`<span class="chip ot">加班 ${st.ot} 分</span>`);
+  if (st.hours != null) c.push(`<span class="chip">工時 ${st.hours} 小時</span>`);
+  el.innerHTML = c.join('');
+}
+function esc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+function overlay(kind, icon, ttl, sub, pl, needBtn){
+  const ov = $('ov'); ov.className = 'ov show ' + kind;
+  $('ovIcon').innerHTML = icon === 'spin' ? '<div class="spin"></div>' : `<div class="big">${icon}</div>`;
+  $('ovTtl').textContent = ttl; $('ovSub').textContent = sub || ''; $('ovPl').textContent = pl || '';
+  $('ovBtn').hidden = !needBtn;
+}
+function hideOverlay(){ $('ov').className = 'ov'; }
+$('ovBtn').onclick = hideOverlay;
+$('ov').onclick = e => { if (!$('ov').classList.contains('busy') && e.target.id !== 'ovBtn') hideOverlay(); };
+
+/* ---------- 打卡 ---------- */
+let busy = false;
+async function punch(kind){
+  if (busy) return; busy = true;
+  const user = store.get();
+  const label = kind === 'in' ? '上班' : '下班';
+  overlay('busy','spin', label + '打卡中…', '正在確認位置');
+  try{
+    const c = await getFreshPos();
+    if (navigator.vibrate) navigator.vibrate(30);
+    const r = await call({ action:'punch', kind, empId:user.empId, token:user.token,
+                           lat:c.latitude, lng:c.longitude, acc:c.accuracy });
+    if (!r.ok) throw new Error(r.error);
+    render(r.punches); renderStats(r.stats);
+    overlay(kind, '✓', r.dup ? '剛剛已經打過' + label + '卡' : label + '打卡成功', hhmm(r.time), r.place);
+    const extra = [];
+    if (r.note) extra.push(r.note);
+    if (kind === 'in' && r.stats && r.stats.late > 0) extra.push('遲到 ' + r.stats.late + ' 分鐘');
+    if (kind === 'out' && r.stats && r.stats.early > 0) extra.push('早退 ' + r.stats.early + ' 分鐘');
+    if (kind === 'out' && r.stats && r.stats.ot > 0) extra.push('加班 ' + r.stats.ot + ' 分鐘');
+    if (extra.length) $('ovPl').textContent = r.place + '\n' + extra.join('　');
+    if (navigator.vibrate) navigator.vibrate([40,60,40]);
+    setTimeout(() => { if ($('ov').classList.contains(kind)) hideOverlay(); }, 3500);
+  }catch(e){
+    const msg = (e && e.message) || String(e);
+    if (/重新登入/.test(msg)) { store.clear(); showLogin(); hideOverlay(); return; }
+    overlay('fail','!', label + '打卡沒有成功', '', msg, true);
+  }finally{ busy = false; }
+}
+$('bIn').onclick = () => punch('in');
+$('bOut').onclick = () => punch('out');
+
+/* ---------- 登入 ---------- */
+function showLogin(){ $('vMain').hidden = true; $('vMk').hidden = true; $('vLogin').hidden = false; }
+async function showMain(){
+  const u = store.get();
+  $('vLogin').hidden = true; $('vMain').hidden = false;
+  $('who').textContent = u.name;
+  startGps();
+  try{
+    const r = await call({ action:'today', empId:u.empId, token:u.token });
+    if (!r.ok) throw new Error(r.error);
+    render(r.punches); renderStats(r.stats);
+    $('btnMk').hidden = !r.makeup;
+  }catch(e){
+    if (/重新登入/.test(e.message)) { store.clear(); showLogin(); }
+    else $('list').innerHTML = '<div class="empty">讀取失敗：' + esc(e.message) + '</div>';
+  }
+}
+$('btnLogin').onclick = async () => {
+  const empId = $('inId').value.trim().toUpperCase(), pin = $('inPin').value.trim();
+  if (!empId || pin.length !== 4){ $('loginErr').textContent = '請輸入員工編號與手機末四碼'; return; }
+  $('btnLogin').disabled = true; $('loginErr').textContent = '';
+  try{
+    const r = await call({ action:'login', empId, pin });
+    if (!r.ok) throw new Error(r.error);
+    store.set({ empId:r.empId, name:r.name, token:r.token });
+    showMain();
+  }catch(e){ $('loginErr').textContent = (e && e.message) || String(e); }
+  finally{ $('btnLogin').disabled = false; }
+};
+$('inPin').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnLogin').click(); });
+$('btnLogout').onclick = () => { if (confirm('要換別的員工登入嗎？')) { store.clear(); showLogin(); } };
+
+/* ---------- 補卡 ---------- */
+let mkKind = 'in';
+const ST = { P:'簽核中', F:'已核准', REJ:'已退回' };
+function ymd(d){ const p=n=>String(n).padStart(2,'0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`; }
+function setKind(k){
+  mkKind = k; $('mkIn').classList.toggle('on', k==='in'); $('mkOut').classList.toggle('on', k==='out');
+  $('mkTime').value = k === 'in' ? '08:00' : '17:00';
+}
+$('mkIn').onclick = () => setKind('in'); $('mkOut').onclick = () => setKind('out');
+function renderMk(r){
+  $('mkLimit').textContent = r.limit;
+  $('mkLeft').textContent = Math.max(0, r.limit - r.used);
+  $('mkQuota').textContent = '本月剩餘次數（已用 ' + r.used + ' / ' + r.limit + '）';
+  $('mkSend').disabled = r.used >= r.limit;
+  $('mkList').innerHTML = !r.list.length ? '<div class="empty">還沒有申請紀錄</div>' : r.list.map(m =>
+    `<div class="rec"><span class="tag ${m.kind==='上班打卡'?'in':'out'}">${m.kind==='上班打卡'?'上班':'下班'}</span>
+      <div style="flex:1"><div class="tm" style="font-size:17px">${esc(m.date)} ${esc(String(m.time).slice(0,5))}</div>
+      <div class="pl">${esc(m.reason||'')}</div></div><span class="st ${esc(m.status)}">${ST[m.status]||esc(m.status)}</span></div>`).join('');
+}
+async function openMk(){
+  $('vMain').hidden = true; $('vMk').hidden = false; window.scrollTo(0,0);
+  const now = new Date(); $('mkDate').max = ymd(now);
+  $('mkDate').min = ymd(new Date(now - 31*86400000));
+  if (!$('mkDate').value) $('mkDate').value = ymd(now);
+  $('mkErr').textContent = ''; $('mkOk').textContent = '';
+  const u = store.get();
+  try{
+    const r = await call({ action:'makeupInfo', empId:u.empId, token:u.token });
+    if (!r.ok) throw new Error(r.error);
+    renderMk(r);
+  }catch(e){ $('mkList').innerHTML = '<div class="empty">讀取失敗：' + esc(e.message) + '</div>'; }
+}
+$('btnMk').onclick = openMk;
+$('mkBack').onclick = () => { $('vMk').hidden = true; showMain(); };
+$('mkSend').onclick = async () => {
+  const u = store.get();
+  $('mkErr').textContent = ''; $('mkOk').textContent = '';
+  if (!$('mkDate').value || !$('mkTime').value){ $('mkErr').textContent = '請選擇日期與時間'; return; }
+  if (!$('mkReason').value.trim()){ $('mkErr').textContent = '請填寫原因'; return; }
+  $('mkSend').disabled = true;
+  try{
+    const r = await call({ action:'makeupApply', empId:u.empId, token:u.token, kind:mkKind,
+      date:$('mkDate').value, time:$('mkTime').value, reason:$('mkReason').value.trim() });
+    if (!r.ok) throw new Error(r.error);
+    renderMk(r); $('mkReason').value = '';
+    $('mkOk').textContent = '已送出，等待主管簽核。';
+  }catch(e){ $('mkErr').textContent = (e && e.message) || String(e); $('mkSend').disabled = false; }
+};
+
+/* ---------- 展示模式（未接後端時，方便預覽畫面） ---------- */
+const demoPunches = [];
+const demoMk = [{ date:'2026/12/01', time:'17:00', kind:'下班打卡', reason:'手機沒電', status:'F' }];
+function demoStats(){
+  const m = t => { const x = t.match(/(\d+):(\d+):/); return +x[1]*60 + +x[2]; };
+  const ins = demoPunches.filter(p=>p.kind==='上班打卡'), outs = demoPunches.filter(p=>p.kind==='下班打卡');
+  const st = { late:null, early:null, ot:null, hours:null };
+  if (ins.length) st.late = Math.max(0, m(ins[0].time) - 480);
+  if (outs.length){ const o = m(outs[outs.length-1].time); st.early = Math.max(0, 1020 - o); st.ot = Math.max(0, o - 1020); }
+  return st;
+}
+async function demoApi(req){
+  await new Promise(r => setTimeout(r, 600));
+  if (req.action === 'login') return { ok:true, empId:req.empId, name:'王小明', token:'demo' };
+  if (req.action === 'today') return { ok:true, punches:demoPunches, stats:demoStats(), makeup:true };
+  if (req.action === 'makeupInfo') return { ok:true, limit:3, used:demoMk.filter(m=>m.status!=='REJ').length, list:demoMk };
+  if (req.action === 'makeupApply'){
+    if (demoMk.filter(m=>m.status!=='REJ').length >= 3) return { ok:false, error:'本月已補卡 3 次，已達每月 3 次上限' };
+    demoMk.unshift({ date:req.date.replace(/-/g,'/'), time:req.time, kind:req.kind==='out'?'下班打卡':'上班打卡', reason:req.reason, status:'P' });
+    return { ok:true, limit:3, used:demoMk.filter(m=>m.status!=='REJ').length, list:demoMk };
+  }
+  if (req.action === 'punch'){
+    const t = new Date(), p = n => String(n).padStart(2,'0');
+    const time = `${t.getFullYear()}/${p(t.getMonth()+1)}/${p(t.getDate())} ${p(t.getHours())}:${p(t.getMinutes())}:${p(t.getSeconds())}`;
+    const rec = { time, kind: req.kind === 'out' ? '下班打卡' : '上班打卡',
+      place: '338台灣桃園市蘆竹區中正路（' + req.lat.toFixed(5) + ',' + req.lng.toFixed(5) + '）', note:'' };
+    demoPunches.push(rec);
+    return { ok:true, ...rec, punches:demoPunches, stats:demoStats() };
+  }
+}
+
+/* ---------- 啟動 ---------- */
+tick(); setInterval(tick, 1000);
+store.get() ? showMain() : showLogin();
+</script>
+</body>
+</html>
