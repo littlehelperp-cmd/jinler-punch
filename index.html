@@ -95,6 +95,17 @@
   .st{font-size:13px;font-weight:700;padding:3px 9px;border-radius:8px;flex:none}
   .st.P{background:#fef3c7;color:#92400e}.st.F{background:#dcfce7;color:#15803d}.st.REJ{background:#fee2e2;color:#b91c1c}
   .ok{color:#15803d;font-size:15px;margin-top:14px;min-height:20px}
+  .sum{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+  .sum div{background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+  .sum b{display:block;font-size:24px;font-variant-numeric:tabular-nums}.sum span{font-size:13px;color:var(--muted)}
+  .sum .bad b{color:#b91c1c}.sum .ot b{color:#3730a3}
+  .day{padding:12px 0;border-top:1px solid var(--line)}
+  .day:first-of-type{border-top:0}
+  .day .dh{display:flex;justify-content:space-between;align-items:baseline;font-weight:700;font-size:17px}
+  .day .dh small{font-weight:500;color:var(--muted);font-size:13px}
+  .day .ps{display:flex;flex-wrap:wrap;gap:6px 12px;margin:6px 0 4px;font-variant-numeric:tabular-nums;font-size:16px}
+  .day .stats{margin:4px 0 0}
+  .day .chip{font-size:12px;padding:3px 8px}
   [hidden]{display:none!important}
 </style>
 </head>
@@ -135,7 +146,21 @@
     <div class="stats" id="stats"></div>
     <div id="list"><div class="empty">載入中…</div></div>
   </div>
+  <button class="sec" id="btnMon">查看本月打卡紀錄</button>
   <button class="sec" id="btnMk" hidden>忘記打卡？申請補卡</button>
+</div>
+
+<!-- 本月紀錄 -->
+<div id="vMon" class="wrap" hidden>
+  <div><button class="back" id="monBack">‹ 返回打卡</button></div>
+  <h2 style="margin:6px 0 0;font-size:24px" id="monTtl">本月打卡紀錄</h2>
+  <div class="seg" style="margin-top:12px"><button class="in on" id="monCur">本月</button><button class="in" id="monPrev">上個月</button></div>
+  <div class="sum" id="monSum"></div>
+  <div class="card">
+    <h3>每日明細</h3>
+    <div id="monList"><div class="empty">載入中…</div></div>
+  </div>
+  <div style="color:var(--muted);font-size:13px;margin-top:12px">紀錄有誤或忘記打卡，請用「申請補卡」或洽主管。</div>
 </div>
 
 <!-- 補卡申請 -->
@@ -327,7 +352,7 @@ $('bIn').onclick = () => punch('in');
 $('bOut').onclick = () => punch('out');
 
 /* ---------- 登入 ---------- */
-function showLogin(){ $('vMain').hidden = true; $('vMk').hidden = true; $('vLogin').hidden = false; }
+function showLogin(){ $('vMain').hidden = true; $('vMk').hidden = true; $('vMon').hidden = true; $('vLogin').hidden = false; }
 async function showMain(){
   const u = store.get();
   $('vLogin').hidden = true; $('vMain').hidden = false;
@@ -358,7 +383,69 @@ $('btnLogin').onclick = async () => {
 $('inPin').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnLogin').click(); });
 $('btnLogout').onclick = () => { if (confirm('要換別的員工登入嗎？')) { store.clear(); showLogin(); } };
 
+/* ---------- 本月紀錄 ---------- */
+const WD = ['日','一','二','三','四','五','六'];
+let monWhich = 'cur', monData = null;
+function dayLabel(d){
+  const [y,m,dd] = d.split('/').map(Number);
+  return m + '/' + dd + '（' + WD[new Date(y, m-1, dd).getDay()] + '）';
+}
+function todayYmd(){ const n = new Date(), p = x => String(x).padStart(2,'0'); return n.getFullYear()+'/'+p(n.getMonth()+1)+'/'+p(n.getDate()); }
+function renderMon(r){
+  const [y,m] = r.month.split('/');
+  $('monTtl').textContent = y + ' 年 ' + Number(m) + ' 月打卡紀錄';
+  const s = r.sum;
+  $('monSum').innerHTML =
+    `<div><b>${s.days}</b><span>有打卡天數</span></div>` +
+    `<div><b>${s.hours}</b><span>總工時（小時）</span></div>` +
+    `<div class="${s.late?'bad':''}"><b>${s.late}</b><span>遲到分鐘（${s.lateDays} 天）</span></div>` +
+    `<div class="${s.early?'bad':''}"><b>${s.early}</b><span>早退分鐘（${s.earlyDays} 天）</span></div>` +
+    `<div class="${s.ot?'ot':''}" style="grid-column:1/3"><b>${s.ot}</b><span>加班分鐘</span></div>`;
+  $('monList').innerHTML = !r.days.length ? '<div class="empty">這個月還沒有打卡紀錄</div>' : r.days.map(d => {
+    const st = d.stats, c = [];
+    if (st.late > 0) c.push(`<span class="chip bad">遲到 ${st.late} 分</span>`);
+    if (st.early > 0) c.push(`<span class="chip bad">早退 ${st.early} 分</span>`);
+    if (st.ot > 0) c.push(`<span class="chip ot">加班 ${st.ot} 分</span>`);
+    const isToday = d.date === todayYmd();
+    if (st.workday && st.late === 0 && st.early === 0) c.push(`<span class="chip good">正常</span>`);
+    if (st.workday && st.late == null) c.push(`<span class="chip bad">沒有上班卡</span>`);
+    if (st.workday && st.early == null) c.push(isToday ? `<span class="chip">上班中</span>` : `<span class="chip bad">沒有下班卡</span>`);
+    const ps = d.punches.map(p => {
+      const isIn = p.kind === '上班打卡', mk = /補卡#/.test(p.note||'');
+      return `<span><span class="tag ${isIn?'in':'out'}" style="margin-right:4px">${isIn?'上':'下'}</span>${esc(hhmm(p.time))}${mk?' <span class="tag mk">補</span>':''}</span>`;
+    }).join('');
+    return `<div class="day"><div class="dh">${dayLabel(d.date)}<small>${st.hours != null ? '工時 ' + st.hours + ' 小時' : ''}</small></div>
+      <div class="ps">${ps}</div><div class="stats">${c.join('')}</div></div>`;
+  }).join('');
+}
+async function loadMon(which){
+  monWhich = which;
+  $('monCur').classList.toggle('on', which === 'cur'); $('monPrev').classList.toggle('on', which === 'prev');
+  $('monList').innerHTML = '<div class="empty">載入中…</div>'; $('monSum').innerHTML = '';
+  const u = store.get();
+  try{
+    const req = { action:'month', empId:u.empId, token:u.token };
+    if (which === 'prev' && monData) req.month = monData.prev;
+    else if (which === 'prev'){ const n = new Date(); n.setDate(1); n.setMonth(n.getMonth()-1);
+      req.month = n.getFullYear() + '/' + String(n.getMonth()+1).padStart(2,'0'); }
+    const r = await call(req);
+    if (!r.ok) throw new Error(r.error);
+    if (which === 'cur') monData = r;
+    renderMon(r);
+  }catch(e){
+    if (/重新登入/.test(e.message)) { store.clear(); showLogin(); return; }
+    $('monList').innerHTML = '<div class="empty">讀取失敗：' + esc(e.message) + '</div>';
+  }
+}
+$('btnMon').onclick = () => { $('vMain').hidden = true; $('vMon').hidden = false; window.scrollTo(0,0); loadMon('cur'); };
+$('monCur').onclick = () => loadMon('cur');
+$('monPrev').onclick = () => loadMon('prev');
+$('monBack').onclick = () => { $('vMon').hidden = true; showMain(); };
+
 /* ---------- 補卡 ---------- */
+function limitPopup(msg){
+  overlay('fail','!','補卡次數已用完', '', msg + '\n如確實需要補卡，請直接找主管處理。', true);
+}
 let mkKind = 'in';
 const ST = { P:'簽核中', F:'已核准', REJ:'已退回' };
 function ymd(d){ const p=n=>String(n).padStart(2,'0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`; }
@@ -388,6 +475,7 @@ async function openMk(){
     const r = await call({ action:'makeupInfo', empId:u.empId, token:u.token });
     if (!r.ok) throw new Error(r.error);
     renderMk(r);
+    if (r.used >= r.limit) limitPopup('本月已補卡 ' + r.used + ' 次，已達每月 ' + r.limit + ' 次上限。');
   }catch(e){ $('mkList').innerHTML = '<div class="empty">讀取失敗：' + esc(e.message) + '</div>'; }
 }
 $('btnMk').onclick = openMk;
@@ -403,8 +491,12 @@ $('mkSend').onclick = async () => {
       date:$('mkDate').value, time:$('mkTime').value, reason:$('mkReason').value.trim() });
     if (!r.ok) throw new Error(r.error);
     renderMk(r); $('mkReason').value = '';
-    $('mkOk').textContent = '已送出，等待主管簽核。';
-  }catch(e){ $('mkErr').textContent = (e && e.message) || String(e); $('mkSend').disabled = false; }
+    $('mkOk').textContent = '已送出，等待主管簽核。' + (r.used >= r.limit ? '本月補卡次數已全部用完。' : '');
+  }catch(e){
+    const msg = (e && e.message) || String(e);
+    $('mkErr').textContent = msg; $('mkSend').disabled = false;
+    if (/上限/.test(msg)) limitPopup(msg);
+  }
 };
 
 /* ---------- 展示模式（未接後端時，方便預覽畫面） ---------- */
@@ -422,6 +514,15 @@ async function demoApi(req){
   await new Promise(r => setTimeout(r, 600));
   if (req.action === 'login') return { ok:true, empId:req.empId, name:'王小明', token:'demo' };
   if (req.action === 'today') return { ok:true, punches:demoPunches, stats:demoStats(), makeup:true };
+  if (req.action === 'month'){
+    const t = new Date(), p = n => String(n).padStart(2,'0'), cur = t.getFullYear() + '/' + p(t.getMonth()+1);
+    const days = [
+      { date: cur + '/03', stats:{late:0,early:0,ot:12,hours:8,workday:true}, punches:[{time:cur+'/03 07:55:10',kind:'上班打卡',note:''},{time:cur+'/03 17:12:40',kind:'下班打卡',note:''}] },
+      { date: cur + '/02', stats:{late:7,early:0,ot:0,hours:7.88,workday:true}, punches:[{time:cur+'/02 08:07:02',kind:'上班打卡',note:''},{time:cur+'/02 17:00:30',kind:'下班打卡',note:'補卡#1'}] },
+      { date: cur + '/01', stats:{late:0,early:null,ot:null,hours:null,workday:true}, punches:[{time:cur+'/01 07:58:00',kind:'上班打卡',note:''}] } ];
+    return { ok:true, month: req.month || cur, cur, prev: req.month || cur, days: req.month ? [] : days,
+             sum: req.month ? {days:0,hours:0,late:0,lateDays:0,early:0,earlyDays:0,ot:0} : {days:3,hours:15.88,late:7,lateDays:1,early:0,earlyDays:0,ot:12} };
+  }
   if (req.action === 'makeupInfo') return { ok:true, limit:3, used:demoMk.filter(m=>m.status!=='REJ').length, list:demoMk };
   if (req.action === 'makeupApply'){
     if (demoMk.filter(m=>m.status!=='REJ').length >= 3) return { ok:false, error:'本月已補卡 3 次，已達每月 3 次上限' };
