@@ -103,7 +103,7 @@
 
 <!-- 登入（只需第一次） -->
 <div id="vLogin" class="wrap login" hidden>
-  <div class="org">今樂日照</div>
+  <div class="org orgName">今樂日照</div>
   <h1>第一次使用</h1>
   <p>輸入一次就好，之後打開直接打卡。</p>
   <label for="inId">員工編號</label>
@@ -117,7 +117,7 @@
 <!-- 打卡 -->
 <div id="vMain" class="wrap" hidden>
   <header>
-    <div><div class="org">今樂日照</div><div class="who" id="who"></div></div>
+    <div><div class="org orgName">今樂日照</div><div class="who" id="who"></div></div>
     <button class="link" id="btnLogout">不是我</button>
   </header>
 
@@ -176,11 +176,25 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbymu-OOz9m9HkZ9Z2RvPkse
 /* ================================================================================================ */
 
 const $ = id => document.getElementById(id);
+
+/* ---------- 單位：網址加 ?site=shiyi 是拾憶日照、?site=anxin 是安欣日照，沒加就是今樂日照 ---------- */
+const SITES = {
+  jinle: { name: '今樂日照', short: '今樂打卡', eg: 'JL00006', userKey: 'jl_punch_user' },
+  shiyi: { name: '拾憶日照', short: '拾憶打卡', eg: 'SY00003', userKey: 'sy_punch_user' },
+  anxin: { name: '安欣日照', short: '安欣打卡', eg: 'CX00001', userKey: 'cx_punch_user' },
+};
+const SITE_KEY = (() => { try{ const k = new URLSearchParams(location.search).get('site'); return SITES[k] ? k : 'jinle'; }catch(e){ return 'jinle'; } })();
+const SITE = SITES[SITE_KEY];
+document.title = SITE.name + ' 打卡';
+document.querySelector('meta[name="apple-mobile-web-app-title"]').setAttribute('content', SITE.short);
+document.querySelectorAll('.orgName').forEach(el => { el.textContent = SITE.name; });
+$('inId').placeholder = '例：' + SITE.eg;
+
 let memUser = null;  // 瀏覽器不給存時的備援
 const store = {
-  get(){ try{ return JSON.parse(localStorage.getItem('jl_punch_user')||'null'); }catch(e){ return memUser; } },
-  set(v){ memUser = v; try{ localStorage.setItem('jl_punch_user', JSON.stringify(v)); }catch(e){} },
-  clear(){ memUser = null; try{ localStorage.removeItem('jl_punch_user'); }catch(e){} }
+  get(){ try{ return JSON.parse(localStorage.getItem(SITE.userKey)||'null'); }catch(e){ return memUser; } },
+  set(v){ memUser = v; try{ localStorage.setItem(SITE.userKey, JSON.stringify(v)); }catch(e){} },
+  clear(){ memUser = null; try{ localStorage.removeItem(SITE.userKey); }catch(e){} }
 };
 const inGAS = typeof google !== 'undefined' && google.script && google.script.run;
 const DEMO = !inGAS && !API_URL;
@@ -203,7 +217,7 @@ function deviceId(){
 
 /* ---------- 後端呼叫 ---------- */
 function call(req){
-  req = Object.assign({ deviceId: deviceId(), ua: navigator.userAgent }, req);
+  req = Object.assign({ site: SITE_KEY, deviceId: deviceId(), ua: navigator.userAgent }, req);
   if (inGAS) return new Promise((ok, no) =>
     google.script.run.withSuccessHandler(ok).withFailureHandler(e => no(e)).api(req));
   if (API_URL) return fetch(API_URL, { method:'POST', body: JSON.stringify(req) }).then(r => r.json());
