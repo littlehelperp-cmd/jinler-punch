@@ -347,7 +347,8 @@ function render(punches){
 function renderStats(st){
   const el = $('stats'); if (!st){ el.innerHTML=''; return; }
   const c = [];
-  if (st.late != null) c.push(st.late > 0 ? `<span class="chip bad">遲到 ${st.late} 分</span>` : `<span class="chip good">準時上班</span>`);
+  if (st.shift) c.push(`<span class="chip">${esc(st.shift)}</span>`);   // 司機：不算遲到早退加班，只顯示工時
+  else if (st.late != null) c.push(st.late > 0 ? `<span class="chip bad">遲到 ${st.late} 分</span>` : `<span class="chip good">準時上班</span>`);
   if (st.early != null && st.early > 0) c.push(`<span class="chip bad">早退 ${st.early} 分</span>`);
   if (st.ot != null && st.ot > 0) c.push(`<span class="chip ot">加班 ${st.ot} 分</span>`);
   if (st.hours != null) c.push(`<span class="chip">工時 ${st.hours} 小時</span>`);
