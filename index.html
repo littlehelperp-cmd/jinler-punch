@@ -67,6 +67,9 @@
     color:#fff;text-align:center;padding:30px;z-index:9}
   .ov.show{display:flex}
   .ov.in{background:var(--in)} .ov.out{background:var(--out)} .ov.busy{background:rgba(20,30,30,.78)} .ov.fail{background:#7f1d1d}
+  /* 補卡、請假送出後的畫面：淺綠底、深綠字 */
+  .ov.ok{background:#e6f4ea;color:#14532d} .ov.ok .pl{opacity:1;color:#3f6b4f}
+  .ov.ok button{background:#fff;border-color:#9fd3b0;color:#14532d}
   .ov .big{font-size:84px;line-height:1}
   .ov .ttl{font-size:30px;font-weight:800;margin-top:14px}
   .ov .sub{font-size:20px;margin-top:10px;font-variant-numeric:tabular-nums}
@@ -600,14 +603,14 @@ $('lvSend').onclick = async () => {
     $('lvReason').value = ''; $('lvAgent').value = ''; $('lvFile').value = ''; lvFile = null;
     $('lvFileName').textContent = '點這裡拍照或選擇檔案'; $('lvType').value = '';
     $('lvOk').textContent = '已送出，等待主管簽核。';
-    overlay('in','✓','請假已送出', type + '　' + hours + ' 小時', '等待主管簽核，核准後會顯示「已核准」。', true);
+    overlay('ok','✓','請假已送出', type + '　' + hours + ' 小時', '等待主管簽核，核准後會顯示「已核准」。', true);
   }catch(e){ $('lvErr').textContent = (e && e.message) || String(e); }
   finally{ $('lvSend').disabled = false; $('lvSend').textContent = '送出請假'; }
 };
 
 /* ---------- 補卡 ---------- */
 function limitPopup(msg){
-  overlay('fail','!','補卡次數已用完', '', msg + '\n如確實需要補卡，請直接找主管處理。', true);
+  overlay('ok','!','補卡次數已用完', '', msg + '\n如確實需要補卡，請直接找主管處理。', true);
 }
 let mkKind = 'in';
 const ST = { P:'簽核中', F:'已核准', REJ:'已退回' };
@@ -655,6 +658,8 @@ $('mkSend').onclick = async () => {
     if (!r.ok) throw new Error(r.error);
     renderMk(r); $('mkReason').value = '';
     $('mkOk').textContent = '已送出，等待主管簽核。' + (r.used >= r.limit ? '本月補卡次數已全部用完。' : '');
+    overlay('ok','✓','補卡已送出', ($('mkDate').value || '').replace(/-/g,'/') + '　' + $('mkTime').value + '　' + (mkKind === 'out' ? '下班' : '上班'),
+            '等待主管簽核，核准後會自動寫入打卡紀錄。' + (r.used >= r.limit ? '\n本月補卡次數已全部用完。' : ''), true);
   }catch(e){
     const msg = (e && e.message) || String(e);
     $('mkErr').textContent = msg; $('mkSend').disabled = false;
