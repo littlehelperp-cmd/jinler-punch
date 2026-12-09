@@ -333,26 +333,53 @@ function call(req){
 }
 
 /* ---------- 定位：開頁就先抓，按下去幾乎不用等 ---------- */
-let pos = null, posAt = 0, watching = false;
+// 手機剛開始定位時，常先給一個很粗的位置（基地台，誤差幾百到上千公尺），幾秒後 GPS 才準。
+// 所以打卡時要等到「夠準」的位置；等不到就用這段時間內最準的那個。
+const GPS_GOOD_M = 50;      // 誤差在這以內就直接用
+const GPS_WAIT_MS = 12000;  // 不夠準時最多再等幾秒
+const GPS_FRESH_MS = 30000; // 多久以內的定位算新的
+let pos = null, posAt = 0, best = null, bestAt = 0, watching = false;
 function setGps(state, text){ $('gDot').className = 'dot ' + state; $('gTxt').textContent = text; }
+function takePos(c){
+  const now = Date.now();
+  pos = c; posAt = now;
+  // 記下最近 30 秒內最準的一個
+  if (!best || now - bestAt > GPS_FRESH_MS || c.accuracy <= best.accuracy) { best = c; bestAt = now; }
+}
 function startGps(){
   if (!navigator.geolocation){ setGps('bad','這支手機不支援定位'); return; }
   if (watching) return; watching = true;
   setGps('wait','定位中…');
   navigator.geolocation.watchPosition(p => {
-    pos = p.coords; posAt = Date.now();
-    setGps('ok', '已定位（誤差約 ' + Math.round(pos.accuracy) + ' 公尺）');
+    takePos(p.coords);
+    const a = Math.round(p.coords.accuracy);
+    setGps(a <= GPS_GOOD_M ? 'ok' : 'wait', a <= GPS_GOOD_M ? '已定位（誤差約 ' + a + ' 公尺）' : '定位校正中（目前誤差約 ' + a + ' 公尺）…');
   }, err => {
     watching = false;
     setGps('bad', err.code === 1 ? '請允許「位置」權限才能打卡' : '定位失敗，請到戶外或開啟 GPS');
-  }, { enableHighAccuracy:true, maximumAge:10000, timeout:20000 });
+  }, { enableHighAccuracy:true, maximumAge:0, timeout:20000 });
 }
-function getFreshPos(){
-  if (pos && Date.now() - posAt < 30000) return Promise.resolve(pos);
-  return new Promise((ok, no) => navigator.geolocation.getCurrentPosition(
-    p => { pos = p.coords; posAt = Date.now(); ok(pos); },
-    e => no(new Error(e.code === 1 ? '沒有定位權限。請到手機設定允許此網頁使用「位置」。' : '抓不到定位，請確認 GPS 已開啟再試一次。')),
-    { enableHighAccuracy:true, maximumAge:10000, timeout:15000 }));
+function freshBest(){ return best && Date.now() - bestAt < GPS_FRESH_MS ? best : null; }
+function getFreshPos(onWait){
+  const b = freshBest();
+  if (b && b.accuracy <= GPS_GOOD_M) return Promise.resolve(b);
+  startGps();
+  return new Promise((ok, no) => {
+    const t0 = Date.now();
+    const timer = setInterval(() => {
+      const c = freshBest();
+      if (c && onWait) onWait(Math.round(c.accuracy));
+      if (c && c.accuracy <= GPS_GOOD_M) { clearInterval(timer); ok(c); return; }
+      if (Date.now() - t0 < GPS_WAIT_MS) return;
+      clearInterval(timer);
+      if (c) { ok(c); return; }   // 等不到夠準的，就用最準的那個（伺服器會扣掉誤差再判斷）
+      // 完全沒有定位（例如還沒允許權限）：直接問一次
+      navigator.geolocation.getCurrentPosition(
+        p => { takePos(p.coords); ok(p.coords); },
+        e => no(new Error(e.code === 1 ? '沒有定位權限。請到手機設定允許此網頁使用「位置」。' : '抓不到定位，請確認 GPS 已開啟再試一次。')),
+        { enableHighAccuracy:true, maximumAge:0, timeout:15000 });
+    }, 300);
+  });
 }
 
 /* ---------- 畫面 ---------- */
@@ -411,7 +438,7 @@ async function punch(kind){
   const label = kind === 'in' ? '上班' : '下班';
   overlay('busy','spin', label + '打卡中…', '正在確認位置');
   try{
-    const c = await getFreshPos();
+    const c = await getFreshPos(acc => overlay('busy','spin', label + '打卡中…', '正在確認位置（誤差約 ' + acc + ' 公尺）'));
     if (navigator.vibrate) navigator.vibrate(30);
     const r = await call({ action:'punch', kind, empId:user.empId, token:user.token,
                            lat:c.latitude, lng:c.longitude, acc:c.accuracy });
