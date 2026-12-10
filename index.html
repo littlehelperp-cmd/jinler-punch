@@ -127,6 +127,16 @@
   .sum .lv b{color:#5b3d9e}
   .envbar{background:#fff7ed;border-bottom:1px solid #fed7aa;color:#9a3412;font-size:14px;line-height:1.5;padding:10px 14px;text-align:center}
   .envbar a{color:#c2410c;font-weight:600}
+  .diagLink{display:block;margin:18px auto 0;font-size:12px}
+  .diag{position:fixed;inset:0;z-index:60;background:rgba(20,30,30,.55);display:flex;align-items:center;justify-content:center;padding:16px}
+  .diag .dbox{background:#fff;border-radius:16px;padding:18px;width:100%;max-width:440px}
+  .diag b{font-size:18px}
+  .diag p{font-size:14px;color:var(--muted);margin:6px 0 10px;line-height:1.5}
+  .diag textarea{width:100%;height:220px;font:12px/1.45 ui-monospace,Menlo,monospace;border:1px solid var(--line);border-radius:10px;padding:8px}
+  .diag .drow{display:flex;gap:10px;margin-top:12px}
+  .diag .drow button{flex:1;font:inherit;font-size:16px;padding:11px;border-radius:10px;border:1px solid var(--brand);background:var(--brand);color:#fff}
+  .diag .drow button.ghost{background:#fff;color:var(--brand)}
+  .diag #dMsg{font-size:14px;margin-top:10px;min-height:20px;color:var(--brand)}
   [hidden]{display:none!important}
 </style>
 </head>
@@ -171,7 +181,17 @@
   <button class="sec" id="btnMon">查看本月打卡紀錄</button>
   <button class="sec" id="btnMk" hidden>忘記打卡？申請補卡</button>
   <button class="sec" id="btnLv" hidden>請假申請</button>
+  <button class="link diagLink" id="btnDiag">打卡有問題？問題回報</button>
 </div>
+
+<!-- 問題回報：顯示這支手機最近的操作紀錄 -->
+<div id="vDiag" class="diag" hidden><div class="dbox">
+  <b>問題回報</b>
+  <p>按「送出給管理者」，會把這支手機最近的打卡操作紀錄傳給管理者查問題（不含密碼）。</p>
+  <textarea id="dTxt" readonly></textarea>
+  <div class="drow"><button id="dSend">送出給管理者</button><button id="dClose" class="ghost">關閉</button></div>
+  <div id="dMsg"></div>
+</div></div>
 
 <!-- 請假申請 -->
 <div id="vLv" class="wrap" hidden>
@@ -278,6 +298,28 @@ const inGAS = typeof google !== 'undefined' && google.script && google.script.ru
 const DEMO = !inGAS && !API_URL;
 if (DEMO) $('demoBar').hidden = false;
 
+/* ---------- 診斷紀錄：記在這支手機裡（最近 150 筆），打卡失敗時自動傳給管理者 ---------- */
+const APP_VER = '2026-12-10';
+const LOG_KEY = 'jl_log';
+let memLog = [];
+function dlog(ev, data){
+  const two = n => (n < 10 ? '0' : '') + n, d = new Date();
+  const line = (d.getMonth() + 1) + '/' + two(d.getDate()) + ' ' + two(d.getHours()) + ':' + two(d.getMinutes()) + ':' + two(d.getSeconds()) +
+    ' ' + ev + (data == null || data === '' ? '' : ' ' + (typeof data === 'string' ? data : JSON.stringify(data)));
+  try{ memLog = JSON.parse(localStorage.getItem(LOG_KEY) || '[]'); }catch(e){}
+  memLog.push(line); memLog = memLog.slice(-150);
+  try{ localStorage.setItem(LOG_KEY, JSON.stringify(memLog)); }catch(e){}
+}
+function logText(){
+  try{ memLog = JSON.parse(localStorage.getItem(LOG_KEY) || '[]'); }catch(e){}
+  return memLog.join('\n');
+}
+function sendLog(reason){
+  const u = store.get() || {};
+  return call({ action:'clientLog', empId:u.empId || '', token:u.token || '', reason:reason, ver:APP_VER, log:logText().slice(-8000) }, 15000);
+}
+dlog('開啟頁面', 'v' + APP_VER + (navigator.standalone ? ' 主畫面' : '') + ' ' + navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 120));
+
 /* ---------- 在 LINE／Facebook 等 App 裡打開：關掉就會忘記手機，改用手機的瀏覽器開 ---------- */
 const UA = navigator.userAgent;
 const IN_APP = /\bLine\/|FBAN|FBAV|FB_IAB|Instagram|MicroMessenger/i.test(UA);
@@ -324,12 +366,29 @@ deviceId();
 try{ navigator.storage && navigator.storage.persist && navigator.storage.persist(); }catch(e){}
 
 /* ---------- 後端呼叫 ---------- */
-function call(req){
+// 最多等 ms 毫秒；伺服器沒回應就放棄，不會一直轉圈
+function withTimeout(p, ms, msg){
+  let t;
+  return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error(msg)), ms); })])
+    .then(v => { clearTimeout(t); return v; }, e => { clearTimeout(t); throw e; });
+}
+function call(req, ms){
+  ms = ms || 30000;
   req = Object.assign({ site: SITE_KEY, deviceId: deviceId(), ua: navigator.userAgent }, req);
-  if (inGAS) return new Promise((ok, no) =>
+  const act = req.action, t0 = Date.now();
+  let p;
+  if (inGAS) p = new Promise((ok, no) =>
     google.script.run.withSuccessHandler(ok).withFailureHandler(e => no(e)).api(req));
-  if (API_URL) return fetch(API_URL, { method:'POST', body: JSON.stringify(req) }).then(r => r.json());
-  return demoApi(req);
+  else if (API_URL) {
+    const ctl = window.AbortController ? new AbortController() : null;
+    if (ctl) setTimeout(() => ctl.abort(), ms + 1000);
+    p = fetch(API_URL, { method:'POST', body: JSON.stringify(req), signal: ctl ? ctl.signal : undefined }).then(r => r.json());
+  }
+  else p = demoApi(req);
+  p = withTimeout(p, ms, '伺服器 ' + Math.round(ms / 1000) + ' 秒沒有回應。請確認網路（Wi-Fi／行動數據）後再試一次');
+  if (act === 'clientLog') return p;
+  return p.then(r => { dlog('連線 ' + act, (Date.now() - t0) + 'ms ' + (r && r.ok ? 'ok' : '錯誤：' + (r && r.error))); return r; },
+                e => { dlog('連線 ' + act + ' 失敗', (Date.now() - t0) + 'ms ' + ((e && e.message) || e)); throw e; });
 }
 
 /* ---------- 定位：開頁就先抓，按下去幾乎不用等 ---------- */
@@ -337,33 +396,48 @@ function call(req){
 // 所以打卡時要等到「夠準」的位置；等不到就用這段時間內最準的那個。
 const GPS_GOOD_M = 50;      // 誤差在這以內就直接用
 const GPS_WAIT_MS = 12000;  // 不夠準時最多再等幾秒
-const GPS_FRESH_MS = 30000; // 多久以內的定位算新的
-let pos = null, posAt = 0, best = null, bestAt = 0, watching = false;
+const GPS_FRESH_MS = 120000; // 2 分鐘內的定位都算新的（手機靜止時不一定會一直給新位置）
+let pos = null, posAt = 0, best = null, bestAt = 0, watching = false, watchId = null, gpsLogged = 0;
 function setGps(state, text){ $('gDot').className = 'dot ' + state; $('gTxt').textContent = text; }
 function takePos(c){
   const now = Date.now();
   pos = c; posAt = now;
-  // 記下最近 30 秒內最準的一個
+  // 記下最近 2 分鐘內最準的一個
   if (!best || now - bestAt > GPS_FRESH_MS || c.accuracy <= best.accuracy) { best = c; bestAt = now; }
 }
 function startGps(){
   if (!navigator.geolocation){ setGps('bad','這支手機不支援定位'); return; }
-  if (watching) return; watching = true;
+  if (watching) return; watching = true; gpsLogged = 0;
   setGps('wait','定位中…');
-  navigator.geolocation.watchPosition(p => {
+  dlog('開始定位');
+  watchId = navigator.geolocation.watchPosition(p => {
     takePos(p.coords);
+    if (gpsLogged < 3) { gpsLogged++; dlog('定位', '誤差 ' + Math.round(p.coords.accuracy) + 'm'); }
     const a = Math.round(p.coords.accuracy);
     setGps(a <= GPS_GOOD_M ? 'ok' : 'wait', a <= GPS_GOOD_M ? '已定位（誤差約 ' + a + ' 公尺）' : '定位校正中（目前誤差約 ' + a + ' 公尺）…');
   }, err => {
     watching = false;
+    dlog('定位錯誤', 'code ' + err.code + ' ' + (err.message || ''));
     setGps('bad', err.code === 1 ? '請允許「位置」權限才能打卡' : '定位失敗，請到戶外或開啟 GPS');
   }, { enableHighAccuracy:true, maximumAge:0, timeout:20000 });
 }
+// iPhone 把頁面切到背景後，定位常會默默停掉；回到前景時重新開始
+function restartGps(){
+  try{ if (watchId != null) navigator.geolocation.clearWatch(watchId); }catch(e){}
+  watchId = null; watching = false; startGps();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') { dlog('切到背景'); return; }
+  dlog('回到前景');
+  if (!$('vMain').hidden) restartGps();
+});
 function freshBest(){ return best && Date.now() - bestAt < GPS_FRESH_MS ? best : null; }
 function getFreshPos(onWait){
   const b = freshBest();
   if (b && b.accuracy <= GPS_GOOD_M) return Promise.resolve(b);
   startGps();
+  // 持續定位有時會停住（例如剛從背景切回來），同時主動要一次最新位置
+  try{ navigator.geolocation.getCurrentPosition(p => takePos(p.coords), () => {}, { enableHighAccuracy:true, maximumAge:15000, timeout:GPS_WAIT_MS }); }catch(e){}
   return new Promise((ok, no) => {
     const t0 = Date.now();
     const timer = setInterval(() => {
@@ -377,7 +451,7 @@ function getFreshPos(onWait){
       navigator.geolocation.getCurrentPosition(
         p => { takePos(p.coords); ok(p.coords); },
         e => no(new Error(e.code === 1 ? '沒有定位權限。請到手機設定允許此網頁使用「位置」。' : '抓不到定位，請確認 GPS 已開啟再試一次。')),
-        { enableHighAccuracy:true, maximumAge:0, timeout:15000 });
+        { enableHighAccuracy:true, maximumAge:60000, timeout:8000 });
     }, 300);
   });
 }
@@ -424,25 +498,41 @@ function overlay(kind, icon, ttl, sub, pl, needBtn){
   const ov = $('ov'); ov.className = 'ov show ' + kind;
   $('ovIcon').innerHTML = icon === 'spin' ? '<div class="spin"></div>' : `<div class="big">${icon}</div>`;
   $('ovTtl').textContent = ttl; $('ovSub').textContent = sub || ''; $('ovPl').textContent = pl || '';
-  $('ovBtn').hidden = !needBtn;
+  $('ovBtn').hidden = !needBtn; $('ovBtn').textContent = '好'; $('ovBtn').onclick = hideOverlay;
 }
 function hideOverlay(){ $('ov').className = 'ov'; }
 $('ovBtn').onclick = hideOverlay;
 $('ov').onclick = e => { if (!$('ov').classList.contains('busy') && e.target.id !== 'ovBtn') hideOverlay(); };
 
 /* ---------- 打卡 ---------- */
-let busy = false;
+let busy = false, attempt = 0;
 async function punch(kind){
   if (busy) return; busy = true;
+  const my = ++attempt;
   const user = store.get();
   const label = kind === 'in' ? '上班' : '下班';
+  const alive = () => my === attempt;           // 按了「取消」之後，這次的結果就不再顯示
+  dlog('按下' + label);
   overlay('busy','spin', label + '打卡中…', '正在確認位置');
+  // 等超過 10 秒就出現「取消」，不用關掉 App
+  const cancelT = setTimeout(() => {
+    if (!alive() || !$('ov').classList.contains('busy')) return;
+    $('ovBtn').textContent = '取消'; $('ovBtn').hidden = false;
+    $('ovBtn').onclick = () => { dlog('按取消'); attempt++; busy = false; hideOverlay(); sendLog('打卡時按取消').catch(() => {}); };
+  }, 10000);
   try{
-    const c = await getFreshPos(acc => overlay('busy','spin', label + '打卡中…', '正在確認位置（誤差約 ' + acc + ' 公尺）'));
+    const c = await withTimeout(
+      getFreshPos(acc => { if (alive()) overlay('busy','spin', label + '打卡中…', '正在確認位置（誤差約 ' + acc + ' 公尺）'); }),
+      25000, '抓不到定位（25 秒）。請確認手機「定位服務」已開啟，到窗邊再試一次');
+    if (!alive()) return;
+    dlog('使用定位', '誤差 ' + Math.round(c.accuracy) + 'm');
+    if (alive()) overlay('busy','spin', label + '打卡中…', '正在送出');
     if (navigator.vibrate) navigator.vibrate(30);
     const r = await call({ action:'punch', kind, empId:user.empId, token:user.token,
                            lat:c.latitude, lng:c.longitude, acc:c.accuracy });
+    if (!alive()) return;
     if (!r.ok) throw new Error(r.error);
+    dlog(label + '打卡成功', r.dup ? '（重複）' : '');
     render(r.punches); renderStats(r.stats);
     overlay(kind, '✓', r.dup ? '剛剛已經打過' + label + '卡' : label + '打卡成功', hhmm(r.time), r.place);
     const extra = [];
@@ -454,13 +544,32 @@ async function punch(kind){
     if (navigator.vibrate) navigator.vibrate([40,60,40]);
     setTimeout(() => { if ($('ov').classList.contains(kind)) hideOverlay(); }, 3500);
   }catch(e){
+    if (!alive()) return;
     const msg = (e && e.message) || String(e);
+    dlog(label + '打卡失敗', msg);
     if (/重新登入/.test(msg)) { store.clear(); showLogin(); hideOverlay(); return; }
     overlay('fail','!', label + '打卡沒有成功', '', msg, true);
-  }finally{ busy = false; }
+    sendLog(label + '打卡失敗：' + msg).catch(() => {});   // 自動把紀錄傳給管理者
+  }finally{
+    clearTimeout(cancelT);
+    if (alive()) busy = false;
+  }
 }
 $('bIn').onclick = () => punch('in');
 $('bOut').onclick = () => punch('out');
+
+/* ---------- 問題回報 ---------- */
+$('btnDiag').onclick = () => { $('dTxt').value = logText() || '（還沒有紀錄）'; $('dMsg').textContent = ''; $('vDiag').hidden = false; $('dTxt').scrollTop = 1e6; };
+$('dClose').onclick = () => { $('vDiag').hidden = true; };
+$('dSend').onclick = async () => {
+  $('dSend').disabled = true; $('dMsg').textContent = '傳送中…';
+  try{
+    const r = await sendLog('員工按「問題回報」');
+    $('dMsg').textContent = r && r.ok ? '已送出，謝謝！請跟管理者說一下大約幾點發生的。' : '送出失敗：' + ((r && r.error) || '');
+  }catch(e){
+    $('dMsg').textContent = '送出失敗（' + ((e && e.message) || e) + '）。可以截圖這個畫面傳給管理者。';
+  }finally{ $('dSend').disabled = false; }
+};
 
 /* ---------- 登入 ---------- */
 function showLogin(){ $('vMain').hidden = true; $('vMk').hidden = true; $('vMon').hidden = true; $('vLv').hidden = true; $('vLogin').hidden = false; }
@@ -742,6 +851,7 @@ function demoStats(){
 }
 async function demoApi(req){
   await new Promise(r => setTimeout(r, 600));
+  if (req.action === 'clientLog') return { ok:true };
   if (req.action === 'login') return { ok:true, empId:req.empId, name:'王小明', token:'demo' };
   if (req.action === 'today') return { ok:true, punches:demoPunches, stats:demoStats(), makeup:true, leave:true };
   if (req.action === 'month'){
