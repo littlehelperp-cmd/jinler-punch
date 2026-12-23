@@ -312,7 +312,7 @@ const DEMO = !inGAS && !API_URL;
 if (DEMO) $('demoBar').hidden = false;
 
 /* ---------- 診斷紀錄：記在這支手機裡（最近 150 筆），打卡失敗時自動傳給管理者 ---------- */
-const APP_VER = '2026-12-24';
+const APP_VER = '2026-12-24b';
 const LOG_KEY = 'jl_log';
 let memLog = [];
 function dlog(ev, data){
@@ -721,6 +721,17 @@ function renderLv(list){
       <span class="st ${esc(l.status)}">${LST[l.status]||esc(l.status)}</span></div>`;
   }).join('');
 }
+// 假別清單先放在網頁裡，打開就能選，不用等後端；後端 CONFIG.LEAVE_TYPES 若有不同，讀到後自動更新
+const LV_TYPES = ['病假','特休假','生理假','事假','公假','喪假','家庭照顧假','遠端','婚假','產假','陪產假','育嬰假','原住民假','其他'];
+let lvTypesNow = '';
+function setLvTypes(types){
+  if (!types || !types.length || types.join('|') === lvTypesNow) return;   // 一樣就不動，避免打斷正在選的人
+  const keep = $('lvType').value;
+  $('lvType').innerHTML = '<option value="">請選擇</option>' + types.map(t => `<option>${esc(t)}</option>`).join('');
+  if (types.includes(keep)) $('lvType').value = keep;
+  lvTypesNow = types.join('|');
+}
+setLvTypes(LV_TYPES);
 async function openLv(){
   $('vMain').hidden = true; $('vLv').hidden = false; window.scrollTo(0,0);
   $('lvErr').textContent = ''; $('lvOk').textContent = '';
@@ -731,7 +742,7 @@ async function openLv(){
   try{
     const r = await call({ action:'leaveInfo', empId:u.empId, token:u.token });
     if (!r.ok) throw new Error(r.error);
-    if (!$('lvType').options.length) $('lvType').innerHTML = '<option value="">請選擇</option>' + r.types.map(t => `<option>${esc(t)}</option>`).join('');
+    setLvTypes(r.types);
     if (r.holidays){ WORK.holidays = r.holidays; autoHours(); }
     renderLv(r.list);
   }catch(e){
