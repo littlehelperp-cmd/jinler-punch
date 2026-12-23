@@ -120,6 +120,7 @@
   select{width:100%;font-size:19px;padding:13px 14px;border:1.5px solid var(--line);border-radius:14px;background:#fff;
     -webkit-appearance:none;appearance:none;min-height:54px;color:var(--ink)}
   .sub{font-size:13px;color:var(--muted);margin-top:6px}
+  .warnbox{background:#fff7ed;border:1.5px solid #fed7aa;color:#9a3412;border-radius:14px;padding:12px 14px;font-size:15px;line-height:1.6;margin-top:10px}
   .file{display:flex;align-items:center;gap:10px;border:1.5px dashed var(--line);border-radius:14px;padding:12px 14px;background:#fff;font-size:16px;color:var(--muted)}
   .file input{display:none}
   .file b{color:#5b3d9e}
@@ -184,6 +185,13 @@
   <button class="link diagLink" id="btnDiag">打卡有問題？問題回報</button>
 </div>
 
+<!-- 選「原住民假」時的警示 -->
+<div id="vWarn" class="diag" hidden role="alertdialog" aria-modal="true" aria-labelledby="wTtl"><div class="dbox">
+  <b id="wTtl">⚠️ 請先確認</b>
+  <p id="wTxt" style="font-size:17px;color:var(--ink);line-height:1.7"></p>
+  <div class="drow"><button id="wOk">我知道了</button><button id="wNo" class="ghost">改選其他假別</button></div>
+</div></div>
+
 <!-- 問題回報：顯示這支手機最近的操作紀錄 -->
 <div id="vDiag" class="diag" hidden><div class="dbox">
   <b>問題回報</b>
@@ -201,13 +209,18 @@
 
   <label for="lvType">假別</label>
   <select id="lvType"></select>
+  <div id="lvOtherBox" hidden>
+    <label for="lvOther">假別名稱</label>
+    <input id="lvOther" autocomplete="off" maxlength="20" placeholder="請填寫是什麼假" style="font-size:19px">
+  </div>
+  <div class="warnbox" id="lvWarn" hidden></div>
   <label>開始</label>
   <div class="row2"><input type="date" id="lvSD"><input type="time" id="lvST" value="08:00"></div>
   <label>結束</label>
   <div class="row2"><input type="date" id="lvED"><input type="time" id="lvET" value="17:00"></div>
   <label for="lvHours">請假時數（小時）</label>
   <input id="lvHours" inputmode="decimal" placeholder="例：8 或 3.5">
-  <div class="sub" id="lvHoursHint">依上班時間 08:00–17:00、扣午休自動計算，可以自己修改。</div>
+  <div class="sub" id="lvHoursHint">依上班時間 08:00–17:00、扣午休與國定假日自動計算，可以自己修改。</div>
   <label for="lvReason">事由</label>
   <textarea id="lvReason" placeholder="例：身體不適就醫"></textarea>
   <label for="lvAgent">職務代理人</label>
@@ -299,7 +312,7 @@ const DEMO = !inGAS && !API_URL;
 if (DEMO) $('demoBar').hidden = false;
 
 /* ---------- 診斷紀錄：記在這支手機裡（最近 150 筆），打卡失敗時自動傳給管理者 ---------- */
-const APP_VER = '2026-12-10';
+const APP_VER = '2026-12-24';
 const LOG_KEY = 'jl_log';
 let memLog = [];
 function dlog(ev, data){
@@ -486,9 +499,9 @@ function renderStats(st){
   const el = $('stats'); if (!st){ el.innerHTML=''; return; }
   const c = [];
   if (st.shift) c.push(`<span class="chip">${esc(st.shift)}</span>`);   // 司機：不算遲到早退加班，只顯示工時
-  else if (st.late != null) c.push(st.late > 0 ? `<span class="chip bad">遲到 ${st.late} 分</span>` : `<span class="chip good">準時上班</span>`);
-  if (st.early != null && st.early > 0) c.push(`<span class="chip bad">早退 ${st.early} 分</span>`);
-  if (st.ot != null && st.ot > 0) c.push(`<span class="chip ot">加班 ${st.ot} 分</span>`);
+  else if (st.late != null) c.push(st.late > 0 ? `<span class="chip bad">遲到</span>` : st.workday === false ? `<span class="chip">${esc(st.holiday || '假日')}出勤</span>` : `<span class="chip good">準時上班</span>`);
+  if (st.early != null && st.early > 0) c.push(`<span class="chip bad">早退</span>`);
+  if (st.ot > 0 && st.workday === false) c.push(`<span class="chip ot">加班 ${st.ot} 分</span>`);
   if (st.hours != null) c.push(`<span class="chip">工時 ${st.hours} 小時</span>`);
   el.innerHTML = c.join('');
 }
@@ -537,9 +550,9 @@ async function punch(kind){
     overlay(kind, '✓', r.dup ? '剛剛已經打過' + label + '卡' : label + '打卡成功', hhmm(r.time), r.place);
     const extra = [];
     if (r.note) extra.push(r.note);
-    if (kind === 'in' && r.stats && r.stats.late > 0) extra.push('遲到 ' + r.stats.late + ' 分鐘');
-    if (kind === 'out' && r.stats && r.stats.early > 0) extra.push('早退 ' + r.stats.early + ' 分鐘');
-    if (kind === 'out' && r.stats && r.stats.ot > 0) extra.push('加班 ' + r.stats.ot + ' 分鐘');
+    if (kind === 'in' && r.stats && r.stats.late > 0) extra.push('遲到');
+    if (kind === 'out' && r.stats && r.stats.early > 0) extra.push('早退');
+    if (kind === 'out' && r.stats && r.stats.ot > 0 && r.stats.workday === false) extra.push('加班 ' + r.stats.ot + ' 分鐘');
     if (extra.length) $('ovPl').textContent = r.place + '\n' + extra.join('　');
     if (navigator.vibrate) navigator.vibrate([40,60,40]);
     setTimeout(() => { if ($('ov').classList.contains(kind)) hideOverlay(); }, 3500);
@@ -619,9 +632,9 @@ function renderMon(r){
   $('monSum').innerHTML =
     `<div><b>${s.days}</b><span>有打卡天數</span></div>` +
     `<div><b>${s.hours}</b><span>總工時（小時）</span></div>` +
-    `<div class="${s.late?'bad':''}"><b>${s.late}</b><span>遲到分鐘（${s.lateDays} 天）</span></div>` +
-    `<div class="${s.early?'bad':''}"><b>${s.early}</b><span>早退分鐘（${s.earlyDays} 天）</span></div>` +
-    `<div class="${s.ot?'ot':''}"><b>${s.ot}</b><span>加班分鐘</span></div>` +
+    `<div class="${s.late?'bad':''}"><b>${s.lateDays}</b><span>遲到（次）</span></div>` +
+    `<div class="${s.early?'bad':''}"><b>${s.earlyDays}</b><span>早退（次）</span></div>` +
+    (s.ot ? `<div class="ot"><b>${s.ot}</b><span>假日加班（分鐘）</span></div>` : '') +
     `<div class="lv"><b>${s.leaveHours||0}</b><span>請假時數${s.leavePending?'（另 '+s.leavePending+' 簽核中）':'（已核准）'}</span></div>`;
   $('monList').innerHTML = !r.days.length ? '<div class="empty">這個月還沒有打卡紀錄</div>' : r.days.map(d => {
     const st = d.stats || {}, c = [];
@@ -630,9 +643,10 @@ function renderMon(r){
       c.push(`<span class="chip ${l.status==='F'?'lv':'lvp'}">${esc(l.type)} ${esc(range)}${l.status==='F'?'':'（簽核中）'}</span>`);
     });
     if (!d.stats) return `<div class="day"><div class="dh">${dayLabel(d.date)}<small>請假</small></div><div class="stats">${c.join('')}</div></div>`;
-    if (st.late > 0) c.push(`<span class="chip bad">遲到 ${st.late} 分</span>`);
-    if (st.early > 0) c.push(`<span class="chip bad">早退 ${st.early} 分</span>`);
-    if (st.ot > 0) c.push(`<span class="chip ot">加班 ${st.ot} 分</span>`);
+    if (st.holiday) c.push(`<span class="chip">${esc(st.holiday)}</span>`);
+    if (st.late > 0) c.push(`<span class="chip bad">遲到</span>`);
+    if (st.early > 0) c.push(`<span class="chip bad">早退</span>`);
+    if (st.ot > 0 && st.workday === false) c.push(`<span class="chip ot">加班 ${st.ot} 分</span>`);
     const isToday = d.date === todayYmd();
     if (st.workday && st.late === 0 && st.early === 0) c.push(`<span class="chip good">正常</span>`);
     if (st.workday && st.late == null) c.push(`<span class="chip bad">沒有上班卡</span>`);
@@ -670,7 +684,7 @@ $('monPrev').onclick = () => loadMon('prev');
 $('monBack').onclick = () => { $('vMon').hidden = true; showMain(); };
 
 /* ---------- 請假 ---------- */
-const WORK = { start: 480, end: 1020, ls: 720, le: 780, days: [1,2,3,4,5] };
+const WORK = { start: 480, end: 1020, ls: 720, le: 780, days: [1,2,3,4,5], holidays: [] };   // holidays 由後端 leaveInfo 帶入（yyyy/MM/dd）
 let lvFile = null, lvHoursTouched = false;
 function mins(t){ const m = String(t||'').match(/(\d{1,2}):(\d{2})/); return m ? +m[1]*60 + +m[2] : 0; }
 function calcLeaveHours(){
@@ -678,8 +692,8 @@ function calcLeaveHours(){
   if (!sd || !ed || !st || !et) return null;
   let total = 0, d = new Date(sd + 'T00:00:00'); const last = new Date(ed + 'T00:00:00');
   for (let i = 0; d <= last && i < 400; i++){
-    if (WORK.days.includes(d.getDay())){
-      const ds = ymd(d);
+    const ds = ymd(d);
+    if (WORK.days.includes(d.getDay()) && !WORK.holidays.includes(ds.replace(/-/g,'/'))){
       const s = Math.max(ds === sd ? mins(st) : 0, WORK.start), e = Math.min(ds === ed ? mins(et) : 1440, WORK.end);
       if (e > s) total += (e - s) - Math.max(0, Math.min(e, WORK.le) - Math.max(s, WORK.ls));
     }
@@ -718,6 +732,7 @@ async function openLv(){
     const r = await call({ action:'leaveInfo', empId:u.empId, token:u.token });
     if (!r.ok) throw new Error(r.error);
     if (!$('lvType').options.length) $('lvType').innerHTML = '<option value="">請選擇</option>' + r.types.map(t => `<option>${esc(t)}</option>`).join('');
+    if (r.holidays){ WORK.holidays = r.holidays; autoHours(); }
     renderLv(r.list);
   }catch(e){
     if (/重新登入/.test(e.message)) { store.clear(); showLogin(); return; }
@@ -725,6 +740,17 @@ async function openLv(){
   }
 }
 $('btnLv').onclick = openLv;
+// 選了這些假別會先跳出警示，按「我知道了」才能繼續
+const LV_WARN = { '原住民假': '此假別要先經過人事部門檢核原住民身份，以及上一份工作當年度是否有請過原住民假。' };
+function lvTypeChanged(){
+  const t = $('lvType').value, w = LV_WARN[t];
+  $('lvOtherBox').hidden = t !== '其他'; if (t !== '其他') $('lvOther').value = '';
+  $('lvWarn').hidden = !w; $('lvWarn').textContent = w ? '⚠️ ' + w : '';
+  if (w){ $('wTxt').textContent = w; $('vWarn').hidden = false; $('wOk').focus(); }
+}
+$('lvType').addEventListener('change', lvTypeChanged);
+$('wOk').onclick = () => { $('vWarn').hidden = true; };
+$('wNo').onclick = () => { $('vWarn').hidden = true; $('lvType').value = ''; lvTypeChanged(); };
 $('lvBack').onclick = () => { $('vLv').hidden = true; showMain(); };
 // 照片先在手機縮小（長邊 1600px），上傳快、也不會超過大小上限
 function readFile(f){
@@ -762,18 +788,19 @@ $('lvSend').onclick = async () => {
   const start = $('lvSD').value + ' ' + $('lvST').value, end = $('lvED').value + ' ' + $('lvET').value;
   if (end <= start){ $('lvErr').textContent = '結束時間要晚於開始時間'; return; }
   if (!(Number(hours) > 0)){ $('lvErr').textContent = '請填寫請假時數'; return; }
-  if (type === '其他' && !$('lvReason').value.trim()){ $('lvErr').textContent = '假別選「其他」請填寫事由'; return; }
+  const other = $('lvOther').value.trim();
+  if (type === '其他' && !other){ $('lvErr').textContent = '假別選「其他」請填寫假別名稱'; $('lvOther').focus(); return; }
   $('lvSend').disabled = true; $('lvSend').textContent = lvFile ? '上傳中…' : '送出中…';
   try{
     const file = lvFile ? await readFile(lvFile) : null;
-    const r = await call({ action:'leaveApply', empId:u.empId, token:u.token, type, start, end, hours,
+    const r = await call({ action:'leaveApply', empId:u.empId, token:u.token, type, other, start, end, hours,
       reason:$('lvReason').value.trim(), agent:$('lvAgent').value.trim(), file });
     if (!r.ok) throw new Error(r.error);
     renderLv(r.list);
     $('lvReason').value = ''; $('lvAgent').value = ''; $('lvFile').value = ''; lvFile = null;
-    $('lvFileName').textContent = '點這裡拍照或選擇檔案'; $('lvType').value = '';
+    $('lvFileName').textContent = '點這裡拍照或選擇檔案'; $('lvType').value = ''; lvTypeChanged();
     $('lvOk').textContent = '已送出，等待主管簽核。';
-    overlay('ok','✓','請假已送出', type + '　' + hours + ' 小時', '等待主管簽核，核准後會顯示「已核准」。', true);
+    overlay('ok','✓','請假已送出', (other || type) + '　' + hours + ' 小時', '等待主管簽核，核准後會顯示「已核准」。', true);
   }catch(e){ $('lvErr').textContent = (e && e.message) || String(e); }
   finally{ $('lvSend').disabled = false; $('lvSend').textContent = '送出請假'; }
 };
@@ -845,8 +872,8 @@ function demoStats(){
   const m = t => { const x = t.match(/(\d+):(\d+):/); return +x[1]*60 + +x[2]; };
   const ins = demoPunches.filter(p=>p.kind==='上班打卡'), outs = demoPunches.filter(p=>p.kind==='下班打卡');
   const st = { late:null, early:null, ot:null, hours:null };
-  if (ins.length) st.late = Math.max(0, m(ins[0].time) - 480);
-  if (outs.length){ const o = m(outs[outs.length-1].time); st.early = Math.max(0, 1020 - o); st.ot = Math.max(0, o - 1020); }
+  if (ins.length) st.late = m(ins[0].time) > 480 ? 1 : 0;
+  if (outs.length){ const o = m(outs[outs.length-1].time); st.early = o < 1020 ? 1 : 0; st.ot = 0; }
   return st;
 }
 async function demoApi(req){
@@ -858,15 +885,15 @@ async function demoApi(req){
     const t = new Date(), p = n => String(n).padStart(2,'0'), cur = t.getFullYear() + '/' + p(t.getMonth()+1);
     const days = [
       { date: cur + '/04', stats:null, leaves:[{type:'病假',start:cur+'/04 08:00',end:cur+'/04 17:00',hours:8,status:'P'}], punches:[] },
-      { date: cur + '/03', stats:{late:0,early:0,ot:12,hours:8,workday:true}, punches:[{time:cur+'/03 07:55:10',kind:'上班打卡',note:''},{time:cur+'/03 17:12:40',kind:'下班打卡',note:''}] },
+      { date: cur + '/03', stats:{late:1,early:1,ot:0,hours:8,workday:true}, punches:[{time:cur+'/03 07:55:10',kind:'上班打卡',note:''},{time:cur+'/03 17:12:40',kind:'下班打卡',note:''}] },
       { date: cur + '/02', stats:{late:0,early:0,ot:0,hours:4,workday:true,leave:true}, leaves:[{type:'特休假',start:cur+'/02 08:00',end:cur+'/02 12:00',hours:3,status:'F'}], punches:[{time:cur+'/02 08:07:02',kind:'上班打卡',note:''},{time:cur+'/02 17:00:30',kind:'下班打卡',note:'補卡#1'}] },
       { date: cur + '/01', stats:{late:0,early:null,ot:null,hours:null,workday:true}, punches:[{time:cur+'/01 07:58:00',kind:'上班打卡',note:''}] } ];
     return { ok:true, month: req.month || cur, cur, prev: req.month || cur, days: req.month ? [] : days,
-             sum: req.month ? {days:0,hours:0,late:0,lateDays:0,early:0,earlyDays:0,ot:0} : {days:3,hours:15.88,late:0,lateDays:0,early:0,earlyDays:0,ot:12,leaveHours:3,leavePending:8} };
+             sum: req.month ? {days:0,hours:0,late:0,lateDays:0,early:0,earlyDays:0,ot:0} : {days:3,hours:15.88,late:1,lateDays:1,early:1,earlyDays:1,ot:0,leaveHours:3,leavePending:8} };
   }
-  if (req.action === 'leaveInfo') return { ok:true, types:['病假','特休假','生理假','事假','公假','喪假','家庭照顧假','遠端','婚假','其他'], list:demoLv };
+  if (req.action === 'leaveInfo') return { ok:true, types:['病假','特休假','生理假','事假','公假','喪假','家庭照顧假','遠端','婚假','產假','陪產假','育嬰假','原住民假','其他'], holidays:['2026/12/25','2027/01/01'], list:demoLv };
   if (req.action === 'leaveApply'){
-    demoLv.unshift({ type:req.type, start:req.start.replace(/-/g,'/'), end:req.end.replace(/-/g,'/'), hours:Number(req.hours), reason:req.reason, hasFile:!!req.file, status:'P' });
+    demoLv.unshift({ type:req.type, start:req.start.replace(/-/g,'/'), end:req.end.replace(/-/g,'/'), hours:Number(req.hours), reason:(req.other?'【'+req.other+'】':'')+req.reason, hasFile:!!req.file, status:'P' });
     return { ok:true, list:demoLv };
   }
   if (req.action === 'makeupInfo') return { ok:true, limit:3, used:demoMk.filter(m=>m.status!=='REJ').length, list:demoMk };
