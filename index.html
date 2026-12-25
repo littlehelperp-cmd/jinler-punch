@@ -91,7 +91,8 @@
   #btnMon{background:#d8ecff;border-color:#b9dbfb;color:#2c5d8a}
   #btnMk{background:#ffe0e6;border-color:#fcc6d1;color:#a23d58}
   #btnLv{background:#ebe3ff;border-color:#d6c8fb;color:#5b3d9e}
-  #btnMon:active,#btnMk:active,#btnLv:active{transform:scale(.98);filter:brightness(.97)}
+  #btnOt{background:#fff0d6;border-color:#f8dcaa;color:#8a5a14}
+  #btnMon:active,#btnMk:active,#btnLv:active,#btnOt:active{transform:scale(.98);filter:brightness(.97)}
   .back{background:none;border:0;font-size:17px;color:var(--brand);padding:8px 0;font-weight:600}
   .quota{display:flex;align-items:baseline;gap:8px;margin:14px 0 4px}
   .quota b{font-size:34px}.quota span{color:var(--muted)}
@@ -121,6 +122,8 @@
     -webkit-appearance:none;appearance:none;min-height:54px;color:var(--ink)}
   .sub{font-size:13px;color:var(--muted);margin-top:6px}
   .warnbox{background:#fff7ed;border:1.5px solid #fed7aa;color:#9a3412;border-radius:14px;padding:12px 14px;font-size:15px;line-height:1.6;margin-top:10px}
+  #otWarn{white-space:pre-line}
+  .seg input{padding:12px 10px}
   .file{display:flex;align-items:center;gap:10px;border:1.5px dashed var(--line);border-radius:14px;padding:12px 14px;background:#fff;font-size:16px;color:var(--muted)}
   .file input{display:none}
   .file b{color:#5b3d9e}
@@ -182,6 +185,7 @@
   <button class="sec" id="btnMon">查看本月打卡紀錄</button>
   <button class="sec" id="btnMk" hidden>忘記打卡？申請補卡</button>
   <button class="sec" id="btnLv" hidden>請假申請</button>
+  <button class="sec" id="btnOt" hidden>加班申請</button>
   <button class="link diagLink" id="btnDiag">打卡有問題？問題回報</button>
 </div>
 
@@ -233,6 +237,31 @@
   <div class="card">
     <h3>我的請假申請</h3>
     <div id="lvList"><div class="empty">載入中…</div></div>
+  </div>
+</div>
+
+<!-- 加班申請 -->
+<div id="vOt" class="wrap" hidden>
+  <div><button class="back" id="otBack">‹ 返回打卡</button></div>
+  <h2 style="margin:6px 0 0;font-size:24px">加班申請</h2>
+  <div style="color:var(--muted);font-size:14px;margin-top:6px">送出後由主管在 Ragic 簽核，核准的時數換成補休。加班當天一樣要打上下班卡。</div>
+
+  <label for="otDate">加班日期</label>
+  <input type="date" id="otDate">
+  <div class="seg">
+    <div><label for="otST">開始</label><input type="time" id="otST" value="17:00"></div>
+    <div><label for="otET">結束</label><input type="time" id="otET"></div>
+  </div>
+  <div class="quota"><b id="otHours">–</b><span>小時（自動計算，扣午休）</span></div>
+  <div class="warnbox" id="otWarn" hidden></div>
+  <label for="otReason">加班原因</label>
+  <textarea id="otReason" placeholder="例：家屬晚到，留守照顧長輩"></textarea>
+  <button class="primary" id="otSend">送出申請</button>
+  <div class="err" id="otErr"></div><div class="ok" id="otOk"></div>
+
+  <div class="card">
+    <h3>我的加班申請</h3>
+    <div id="otList"><div class="empty">載入中…</div></div>
   </div>
 </div>
 
@@ -312,7 +341,7 @@ const DEMO = !inGAS && !API_URL;
 if (DEMO) $('demoBar').hidden = false;
 
 /* ---------- 診斷紀錄：記在這支手機裡（最近 150 筆），打卡失敗時自動傳給管理者 ---------- */
-const APP_VER = '2026-12-25b';
+const APP_VER = '2026-12-25d';
 const LOG_KEY = 'jl_log';
 let memLog = [];
 function dlog(ev, data){
@@ -582,7 +611,7 @@ $('dSend').onclick = async () => {
 };
 
 /* ---------- 登入 ---------- */
-function showLogin(){ $('vMain').hidden = true; $('vMk').hidden = true; $('vMon').hidden = true; $('vLv').hidden = true; $('vLogin').hidden = false; }
+function showLogin(){ $('vMain').hidden = true; $('vMk').hidden = true; $('vMon').hidden = true; $('vLv').hidden = true; $('vOt').hidden = true; $('vLogin').hidden = false; }
 async function showMain(){
   const u = store.get();
   $('vLogin').hidden = true; $('vMain').hidden = false;
@@ -594,6 +623,7 @@ async function showMain(){
     render(r.punches); renderStats(r.stats);
     $('btnMk').hidden = !r.makeup;
     $('btnLv').hidden = !r.leave;
+    $('btnOt').hidden = !r.overtime;
   }catch(e){
     if (/重新登入/.test(e.message)) { store.clear(); showLogin(); }
     else $('list').innerHTML = '<div class="empty">讀取失敗：' + esc(e.message) + '</div>';
@@ -716,7 +746,7 @@ function renderLv(list){
   }).join('');
 }
 // 假別清單先放在網頁裡，打開就能選，不用等後端；後端 CONFIG.LEAVE_TYPES 若有不同，讀到後自動更新
-const LV_TYPES = ['病假','特休假','生理假','事假','公假','喪假','家庭照顧假','遠端','婚假','產假','陪產假','育嬰假','原住民假','其他'];
+const LV_TYPES = ['病假','特休假','補休','生理假','事假','公假','喪假','家庭照顧假','遠端','婚假','產假','陪產假','育嬰假','原住民假','其他'];
 let lvTypesNow = '';
 function setLvTypes(types){
   if (!types || !types.length || types.join('|') === lvTypesNow) return;   // 一樣就不動，避免打斷正在選的人
@@ -810,6 +840,79 @@ $('lvSend').onclick = async () => {
   finally{ $('lvSend').disabled = false; $('lvSend').textContent = '送出請假'; }
 };
 
+/* ---------- 加班 ---------- */
+// 上限、可申請天數由後端 otInfo 帶入；讀到之前先用這些
+let otInfo = { months:{}, days:{}, holidays:[], driver:false, back:7, ahead:60, monthWarn:46, dayWarn:12 };
+const r2 = n => Math.round(n * 100) / 100;
+function otIsWorkday(ds){ return WORK.days.includes(new Date(ds + 'T00:00:00').getDay()) && !otInfo.holidays.includes(ds.replace(/-/g,'/')); }
+function otCalc(){
+  const st = $('otST').value, et = $('otET').value;
+  if (!st || !et || et <= st) return null;
+  const s = mins(st), e = mins(et);
+  return r2((e - s - Math.max(0, Math.min(e, WORK.le) - Math.max(s, WORK.ls))) / 60);
+}
+function otRefresh(){
+  const h = otCalc(), ds = $('otDate').value, w = [];
+  $('otHours').textContent = h == null ? '–' : h;
+  if (h && ds){
+    const d = ds.replace(/-/g,'/'), mon = r2((otInfo.months[d.slice(0,7)] || 0) + h);
+    const day = r2((otInfo.days[d] || 0) + h + (otIsWorkday(ds) ? 8 : 0));
+    if (mon > otInfo.monthWarn) w.push(Number(d.slice(5,7)) + ' 月加班申請會累計到 ' + mon + ' 小時，超過 ' + otInfo.monthWarn + ' 小時。');
+    if (day > otInfo.dayWarn) w.push('這一天的總工時約 ' + day + ' 小時，超過 ' + otInfo.dayWarn + ' 小時。');
+  }
+  $('otWarn').hidden = !w.length;
+  $('otWarn').textContent = w.length ? '⚠️ ' + w.join('\n') + '\n仍可送出，請先跟主管確認。' : '';
+}
+['otDate','otST','otET'].forEach(id => { $(id).addEventListener('change', otRefresh); $(id).addEventListener('input', otRefresh); });
+function renderOt(r){
+  otInfo = Object.assign(otInfo, r);
+  $('otList').innerHTML = !r.list.length ? '<div class="empty">還沒有加班申請</div>' : r.list.map(o =>
+    `<div class="rec"><div style="flex:1"><div class="tm" style="font-size:17px">${esc(o.start.slice(5,10))} ${esc(hhmm(o.start))}–${esc(hhmm(o.end))}</div>
+      <div class="pl">${o.hours} 小時${o.reason?'・'+esc(o.reason):''}</div></div>
+      <span class="st ${esc(o.status)}">${LST[o.status]||esc(o.status)}</span></div>`).join('');
+  $('otDate').min = ymd(new Date(Date.now() - otInfo.back*86400000));
+  $('otDate').max = ymd(new Date(Date.now() + otInfo.ahead*86400000));
+  otRefresh();
+}
+async function openOt(){
+  $('vMain').hidden = true; $('vOt').hidden = false; window.scrollTo(0,0);
+  $('otErr').textContent = ''; $('otOk').textContent = '';
+  if (!$('otDate').value) $('otDate').value = ymd(new Date());
+  otRefresh();
+  const u = store.get();
+  try{
+    const r = await call({ action:'otInfo', empId:u.empId, token:u.token });
+    if (!r.ok) throw new Error(r.error);
+    renderOt(r);
+  }catch(e){
+    if (/重新登入/.test(e.message)) { store.clear(); showLogin(); return; }
+    $('otList').innerHTML = '<div class="empty">讀取失敗：' + esc(e.message) + '</div>';
+  }
+}
+$('btnOt').onclick = openOt;
+$('otBack').onclick = () => { $('vOt').hidden = true; showMain(); };
+$('otSend').onclick = async () => {
+  const u = store.get(), date = $('otDate').value, start = $('otST').value, end = $('otET').value, reason = $('otReason').value.trim();
+  const err = m => { $('otErr').textContent = m; };
+  err(''); $('otOk').textContent = '';
+  if (!date) return err('請選擇加班日期');
+  if (!start || !end) return err('請選擇開始與結束時間');
+  if (end <= start) return err('結束時間要晚於開始時間');
+  if (!otInfo.driver && otIsWorkday(date) && start < '17:00' && end > '08:00') return err('上班日 08:00–17:00 是正常上班時間，請只填加班的時段');
+  if (!otCalc()) return err('這段時間是午休，沒有加班時數');
+  if (!reason) return err('請填寫加班原因');
+  $('otSend').disabled = true; $('otSend').textContent = '送出中…';
+  try{
+    const r = await call({ action:'otApply', empId:u.empId, token:u.token, date, start, end, reason });
+    if (!r.ok) throw new Error(r.error);
+    $('otReason').value = ''; $('otET').value = '';
+    renderOt(r);
+    $('otOk').textContent = '已送出，等待主管簽核。';
+    overlay('ok','✓','加班申請已送出', date.slice(5).replace('-','/') + '　' + start + '–' + end + '　' + r.hours + ' 小時', '等待主管簽核，核准後會顯示「已核准」。', true);
+  }catch(e){ err((e && e.message) || String(e)); }
+  finally{ $('otSend').disabled = false; $('otSend').textContent = '送出申請'; }
+};
+
 /* ---------- 補卡 ---------- */
 function limitPopup(msg){
   overlay('ok','!','補卡次數已用完', '', msg + '\n如確實需要補卡，請直接找主管處理。', true);
@@ -872,6 +975,7 @@ $('mkSend').onclick = async () => {
 /* ---------- 展示模式（未接後端時，方便預覽畫面） ---------- */
 const demoPunches = [];
 const demoLv = [{ type:'特休假', start:'2026/12/02 08:00', end:'2026/12/02 12:00', hours:3, reason:'', hasFile:false, status:'F' }];
+const demoOt = [{ start:'2026/12/22 17:00', end:'2026/12/22 19:00', hours:2, reason:'家屬晚到', status:'F' }];
 const demoMk = [{ date:'2026/12/01', time:'17:00', kind:'下班打卡', reason:'手機沒電', status:'F' }];
 function demoStats(){
   const m = t => { const x = t.match(/(\d+):(\d+):/); return +x[1]*60 + +x[2]; };
@@ -885,7 +989,7 @@ async function demoApi(req){
   await new Promise(r => setTimeout(r, 600));
   if (req.action === 'clientLog') return { ok:true };
   if (req.action === 'login') return { ok:true, empId:req.empId, name:'王小明', token:'demo' };
-  if (req.action === 'today') return { ok:true, punches:demoPunches, stats:demoStats(), makeup:true, leave:true };
+  if (req.action === 'today') return { ok:true, punches:demoPunches, stats:demoStats(), makeup:true, leave:true, overtime:true };
   if (req.action === 'month'){
     const t = new Date(), p = n => String(n).padStart(2,'0'), cur = t.getFullYear() + '/' + p(t.getMonth()+1);
     const days = [
@@ -896,10 +1000,20 @@ async function demoApi(req){
     return { ok:true, month: req.month || cur, cur, prev: req.month || cur, days: req.month ? [] : days,
              sum: req.month ? {days:0,hours:0,late:0,lateDays:0,early:0,earlyDays:0,ot:0} : {days:3,hours:15.88,late:1,lateDays:1,early:1,earlyDays:1,ot:0,leaveHours:3,leavePending:8} };
   }
-  if (req.action === 'leaveInfo') return { ok:true, types:['病假','特休假','生理假','事假','公假','喪假','家庭照顧假','遠端','婚假','產假','陪產假','育嬰假','原住民假','其他'], holidays:['2026/12/25','2027/01/01'], list:demoLv };
+  if (req.action === 'leaveInfo') return { ok:true, types:['病假','特休假','補休','生理假','事假','公假','喪假','家庭照顧假','遠端','婚假','產假','陪產假','育嬰假','原住民假','其他'], holidays:['2026/12/25','2027/01/01'], list:demoLv };
   if (req.action === 'leaveApply'){
     demoLv.unshift({ type:req.type, start:req.start.replace(/-/g,'/'), end:req.end.replace(/-/g,'/'), hours:Number(req.hours), reason:(req.other?'【'+req.other+'】':'')+req.reason, hasFile:!!req.file, status:'P' });
     return { ok:true, list:demoLv };
+  }
+  if (req.action === 'otInfo' || req.action === 'otApply'){
+    const extra = {};
+    if (req.action === 'otApply'){
+      extra.hours = r2((mins(req.end) - mins(req.start)) / 60); const d = req.date.replace(/-/g,'/');
+      demoOt.unshift({ start:d+' '+req.start, end:d+' '+req.end, hours:extra.hours, reason:req.reason, status:'P' });
+    }
+    const months = {}, days = {};
+    demoOt.forEach(o => { const m = o.start.slice(0,7), d = o.start.slice(0,10); months[m] = (months[m]||0) + o.hours; days[d] = (days[d]||0) + o.hours; });
+    return Object.assign({ ok:true, list:demoOt, months, days, holidays:['2026/12/25','2027/01/01'] }, extra);
   }
   if (req.action === 'makeupInfo') return { ok:true, limit:3, used:demoMk.filter(m=>m.status!=='REJ').length, list:demoMk };
   if (req.action === 'makeupApply'){
