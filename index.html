@@ -88,6 +88,11 @@
   .sec{width:100%;margin-top:14px;border:1.5px solid var(--line);background:#fff;color:var(--ink);border-radius:16px;
     font-size:17px;font-weight:600;padding:14px}
   /* 馬卡龍色按鈕 */
+  /* 首頁功能按鈕：兩欄方格 */
+  .menu{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+  .menu .sec{margin:0;padding:16px 8px 14px;min-height:96px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
+  .menu .sec[hidden]{display:none}
+  .menu svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
   #btnMon{background:#d8ecff;border-color:#b9dbfb;color:#2c5d8a}
   #btnMk{background:#ffe0e6;border-color:#fcc6d1;color:#a23d58}
   #btnLv{background:#ebe3ff;border-color:#d6c8fb;color:#5b3d9e}
@@ -182,10 +187,12 @@
     <div class="stats" id="stats"></div>
     <div id="list"><div class="empty">載入中…</div></div>
   </div>
-  <button class="sec" id="btnMon">查看本月打卡紀錄</button>
-  <button class="sec" id="btnMk" hidden>忘記打卡？申請補卡</button>
-  <button class="sec" id="btnLv" hidden>請假申請</button>
-  <button class="sec" id="btnOt" hidden>加班申請</button>
+  <div class="menu">
+    <button class="sec" id="btnMon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>本月紀錄</span></button>
+    <button class="sec" id="btnMk" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8 18.5z"/><path d="M14.5 6l3.5 3.5"/></svg><span>申請補卡</span></button>
+    <button class="sec" id="btnLv" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h8l4.5 4.5v12.5H6z"/><path d="M14 3.5V8h4.5M9 12.5h6M9 16h4"/></svg><span>請假申請</span></button>
+    <button class="sec" id="btnOt" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg><span>加班申請</span></button>
+  </div>
   <button class="link diagLink" id="btnDiag">打卡有問題？問題回報</button>
 </div>
 
@@ -341,7 +348,7 @@ const DEMO = !inGAS && !API_URL;
 if (DEMO) $('demoBar').hidden = false;
 
 /* ---------- 診斷紀錄：記在這支手機裡（最近 150 筆），打卡失敗時自動傳給管理者 ---------- */
-const APP_VER = '2026-12-25d';
+const APP_VER = '2026-12-25e';
 const LOG_KEY = 'jl_log';
 let memLog = [];
 function dlog(ev, data){
