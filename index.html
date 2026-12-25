@@ -312,7 +312,7 @@ const DEMO = !inGAS && !API_URL;
 if (DEMO) $('demoBar').hidden = false;
 
 /* ---------- 診斷紀錄：記在這支手機裡（最近 150 筆），打卡失敗時自動傳給管理者 ---------- */
-const APP_VER = '2026-12-24b';
+const APP_VER = '2026-12-25b';
 const LOG_KEY = 'jl_log';
 let memLog = [];
 function dlog(ev, data){
@@ -498,11 +498,9 @@ function render(punches){
 function renderStats(st){
   const el = $('stats'); if (!st){ el.innerHTML=''; return; }
   const c = [];
-  if (st.shift) c.push(`<span class="chip">${esc(st.shift)}</span>`);   // 司機：不算遲到早退加班，只顯示工時
+  if (st.shift) c.push(`<span class="chip">${esc(st.shift)}</span>`);   // 司機：不算遲到早退加班，只顯示班別（工時只在 Ragic 與月報看）
   else if (st.late != null) c.push(st.late > 0 ? `<span class="chip bad">遲到</span>` : st.workday === false ? `<span class="chip">${esc(st.holiday || '假日')}出勤</span>` : `<span class="chip good">準時上班</span>`);
   if (st.early != null && st.early > 0) c.push(`<span class="chip bad">早退</span>`);
-  if (st.ot > 0 && st.workday === false) c.push(`<span class="chip ot">加班 ${st.ot} 分</span>`);
-  if (st.hours != null) c.push(`<span class="chip">工時 ${st.hours} 小時</span>`);
   el.innerHTML = c.join('');
 }
 function esc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
@@ -552,7 +550,6 @@ async function punch(kind){
     if (r.note) extra.push(r.note);
     if (kind === 'in' && r.stats && r.stats.late > 0) extra.push('遲到');
     if (kind === 'out' && r.stats && r.stats.early > 0) extra.push('早退');
-    if (kind === 'out' && r.stats && r.stats.ot > 0 && r.stats.workday === false) extra.push('加班 ' + r.stats.ot + ' 分鐘');
     if (extra.length) $('ovPl').textContent = r.place + '\n' + extra.join('　');
     if (navigator.vibrate) navigator.vibrate([40,60,40]);
     setTimeout(() => { if ($('ov').classList.contains(kind)) hideOverlay(); }, 3500);
@@ -631,10 +628,8 @@ function renderMon(r){
   const s = r.sum;
   $('monSum').innerHTML =
     `<div><b>${s.days}</b><span>有打卡天數</span></div>` +
-    `<div><b>${s.hours}</b><span>總工時（小時）</span></div>` +
     `<div class="${s.late?'bad':''}"><b>${s.lateDays}</b><span>遲到（次）</span></div>` +
     `<div class="${s.early?'bad':''}"><b>${s.earlyDays}</b><span>早退（次）</span></div>` +
-    (s.ot ? `<div class="ot"><b>${s.ot}</b><span>假日加班（分鐘）</span></div>` : '') +
     `<div class="lv"><b>${s.leaveHours||0}</b><span>請假時數${s.leavePending?'（另 '+s.leavePending+' 簽核中）':'（已核准）'}</span></div>`;
   $('monList').innerHTML = !r.days.length ? '<div class="empty">這個月還沒有打卡紀錄</div>' : r.days.map(d => {
     const st = d.stats || {}, c = [];
@@ -646,7 +641,6 @@ function renderMon(r){
     if (st.holiday) c.push(`<span class="chip">${esc(st.holiday)}</span>`);
     if (st.late > 0) c.push(`<span class="chip bad">遲到</span>`);
     if (st.early > 0) c.push(`<span class="chip bad">早退</span>`);
-    if (st.ot > 0 && st.workday === false) c.push(`<span class="chip ot">加班 ${st.ot} 分</span>`);
     const isToday = d.date === todayYmd();
     if (st.workday && st.late === 0 && st.early === 0) c.push(`<span class="chip good">正常</span>`);
     if (st.workday && st.late == null) c.push(`<span class="chip bad">沒有上班卡</span>`);
@@ -655,7 +649,7 @@ function renderMon(r){
       const isIn = p.kind === '上班打卡', mk = /補卡#/.test(p.note||'');
       return `<span><span class="tag ${isIn?'in':'out'}" style="margin-right:4px">${isIn?'上':'下'}</span>${esc(hhmm(p.time))}${mk?' <span class="tag mk">補</span>':''}</span>`;
     }).join('');
-    return `<div class="day"><div class="dh">${dayLabel(d.date)}<small>${st.hours != null ? '工時 ' + st.hours + ' 小時' : ''}</small></div>
+    return `<div class="day"><div class="dh">${dayLabel(d.date)}</div>
       <div class="ps">${ps}</div><div class="stats">${c.join('')}</div></div>`;
   }).join('');
 }
