@@ -350,7 +350,7 @@ const DEMO = !inGAS && !API_URL;
 if (DEMO) $('demoBar').hidden = false;
 
 /* ---------- 診斷紀錄：記在這支手機裡（最近 150 筆），打卡失敗時自動傳給管理者 ---------- */
-const APP_VER = '2026-12-29b';
+const APP_VER = '2026-12-29c';
 const LOG_KEY = 'jl_log';
 let memLog = [];
 function dlog(ev, data){
@@ -752,6 +752,7 @@ function renderBal(){
       wait ? [md(bal.start) + ' 滿半年後有 24 小時'] : ['可休到 ' + md(bal.end), '本期 ' + hrTxt(bal.total) + '，已休 ' + hrTxt(bal.used) + (bal.pending ? '，簽核中 ' + hrTxt(bal.pending) : '')]) +
     line('補休', '剩 ' + bal.comp + ' 小時', [bal.compNext ? '其中 ' + bal.compNextH + ' 小時最晚 ' + md(bal.compNext) + ' 休完' : '', bal.compPending ? '簽核中 ' + bal.compPending + ' 小時' : '']) +
     (bal.remote > 0 ? line('遠端', bal.remoteLeft < 0 ? '已超過 ' + hrTxt(bal.remoteLeft) : '剩 ' + hrTxt(bal.remoteLeft), ['本月 ' + hrTxt(bal.remote) + '，已用 ' + hrTxt(bal.remoteUsed) + (bal.remotePending ? '，簽核中 ' + hrTxt(bal.remotePending) : ''), '每月 1 日重新計算']) : '') +
+    (bal.tribe > 0 ? line('原住民假', bal.tribeLeft < 0 ? '已超過 ' + hrTxt(bal.tribeLeft) : '剩 ' + hrTxt(bal.tribeLeft), ['今年 ' + hrTxt(bal.tribe) + '，已用 ' + hrTxt(bal.tribeUsed) + (bal.tribePending ? '，簽核中 ' + hrTxt(bal.tribePending) : ''), '每年 1 月 1 日重新計算']) : '') +
     (bal.other ? `<div class="pl" style="margin-top:8px">今年已請（小時）：${esc(bal.other)}</div>` : '');
   balHint();
 }
@@ -759,7 +760,7 @@ function renderBal(){
 function balHint(){
   const t = $('lvType').value, h = Number($('lvHours').value), box = $('balHint');
   box.hidden = true;
-  if (!bal || !(h > 0) || (t !== '特休假' && t !== '補休' && !(t === '遠端' && bal.remote > 0))) return;
+  if (!bal || !(h > 0) || (t !== '特休假' && t !== '補休' && !(t === '遠端' && bal.remote > 0) && !(t === '原住民假' && bal.tribe > 0))) return;
   const sd = $('lvSD').value.replace(/-/g,'/'), ed = $('lvED').value.replace(/-/g,'/');
   let msg;
   if (t === '特休假'){
@@ -769,6 +770,10 @@ function balHint(){
     const m = ymd(new Date()).slice(0,7).replace('-','/');
     if (sd.slice(0,7) !== m || ed.slice(0,7) !== m) msg = '遠端每月 ' + hrTxt(bal.remote) + '，會依請假日期算在各月份。' + (h > bal.remote ? '⚠️ 這次已超過一個月的時數，由主管決定。' : '');
     else { const n = num2(bal.remoteLeft - bal.remotePending - h); msg = n < 0 ? '⚠️ 會超過本月剩餘遠端 ' + hrTxt(n) + '，仍可送出，由主管決定。' : '送出後本月遠端剩 ' + hrTxt(n) + '。'; }
+  } else if (t === '原住民假'){
+    const y = ymd(new Date()).slice(0,4);
+    if (sd.slice(0,4) !== y || ed.slice(0,4) !== y) msg = '原住民假每年 ' + hrTxt(bal.tribe) + '，會依請假日期算在各年度。';
+    else { const n = num2(bal.tribeLeft - bal.tribePending - h); msg = n < 0 ? '⚠️ 會超過今年剩餘原住民假 ' + hrTxt(n) + '，仍可送出，由主管決定。' : '送出後今年原住民假剩 ' + hrTxt(n) + '。'; }
   } else {
     const n = num2(bal.comp - bal.compPending - h);
     msg = n < 0 ? '⚠️ 會超過剩餘補休 ' + num2(-n) + ' 小時，仍可送出，由主管決定。'
@@ -887,7 +892,7 @@ $('lvSend').onclick = async () => {
       reason:$('lvReason').value.trim(), agent:$('lvAgent').value.trim(), file });
     if (!r.ok) throw new Error(r.error);
     renderLv(r.list);
-    if (bal){ if (type === '特休假' && end.slice(0,10).replace(/-/g,'/') <= bal.end) bal.pending = num2(bal.pending + Number(hours)); if (type === '補休') bal.compPending = num2(bal.compPending + Number(hours)); if (type === '遠端' && start.slice(0,7).replace(/\//g,'-') === ymd(new Date()).slice(0,7) && end.slice(0,7).replace(/\//g,'-') === ymd(new Date()).slice(0,7)) bal.remotePending = num2(bal.remotePending + Number(hours)); renderBal(); }
+    if (bal){ if (type === '特休假' && end.slice(0,10).replace(/-/g,'/') <= bal.end) bal.pending = num2(bal.pending + Number(hours)); if (type === '補休') bal.compPending = num2(bal.compPending + Number(hours)); if (type === '遠端' && start.slice(0,7).replace(/\//g,'-') === ymd(new Date()).slice(0,7) && end.slice(0,7).replace(/\//g,'-') === ymd(new Date()).slice(0,7)) bal.remotePending = num2(bal.remotePending + Number(hours)); if (type === '原住民假' && start.slice(0,4) === ymd(new Date()).slice(0,4) && end.slice(0,4) === start.slice(0,4)) bal.tribePending = num2((bal.tribePending || 0) + Number(hours)); renderBal(); }
     $('lvReason').value = ''; $('lvAgent').value = ''; $('lvFile').value = ''; lvFile = null;
     $('lvFileName').textContent = '點這裡拍照或選擇檔案'; $('lvType').value = ''; lvTypeChanged();
     $('lvOk').textContent = '已送出，等待主管簽核。';
@@ -1073,7 +1078,7 @@ async function demoApi(req){
     return { ok:true, month: req.month || cur, cur, prev: req.month || cur, days: req.month ? [] : days,
              sum: req.month ? {days:0,hours:0,late:0,lateDays:0,early:0,earlyDays:0,ot:0} : {days:3,hours:15.88,late:1,lateDays:1,early:1,earlyDays:1,ot:0,leaveHours:3,leavePending:8} };
   }
-  if (req.action === 'balance') return { ok:true, show:true, start:'2026/03/15', end:'2027/03/14', total:56, used:16, pending:0, left:40, comp:3, compPending:0, compNext:'2027/03/14', compNextH:2, remote:8, remoteUsed:2, remotePending:0, remoteLeft:6, other:'病假 8、事假 4' };
+  if (req.action === 'balance') return { ok:true, show:true, start:'2026/03/15', end:'2027/03/14', total:56, used:16, pending:0, left:40, comp:3, compPending:0, compNext:'2027/03/14', compNextH:2, remote:8, remoteUsed:2, remotePending:0, remoteLeft:6, tribe:24, tribeUsed:8, tribePending:0, tribeLeft:16, other:'病假 8、事假 4' };
   if (req.action === 'leaveInfo') return { ok:true, types:['病假','特休假','補休','生理假','事假','公假','喪假','家庭照顧假','遠端','婚假','產假','陪產假','育嬰假','原住民假','其他'], holidays:['2026/12/25','2027/01/01'], list:demoLv };
   if (req.action === 'leaveApply'){
     demoLv.unshift({ type:req.type, start:req.start.replace(/-/g,'/'), end:req.end.replace(/-/g,'/'), hours:Number(req.hours), reason:(req.other?'【'+req.other+'】':'')+req.reason, hasFile:!!req.file, status:'P' });
