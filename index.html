@@ -290,7 +290,7 @@
   <div><button class="back" id="mkBack">‹ 返回打卡</button></div>
   <h2 style="margin:6px 0 0;font-size:24px">補卡申請</h2>
   <div class="quota"><b id="mkLeft">-</b><span id="mkQuota">本月剩餘次數</span></div>
-  <div style="color:var(--muted);font-size:14px">每月最多補卡 <span id="mkLimit">3</span> 次，送出後由主管在 Ragic 簽核，核准後自動寫入打卡紀錄。</div>
+  <div style="color:var(--muted);font-size:14px">每月最多補卡 <span id="mkLimit">3</span> 次。上個月的卡最晚補到這個月 3 日。送出後由主管在 Ragic 簽核，核准後自動寫入打卡紀錄。</div>
 
   <label for="mkDate">補卡日期</label>
   <input type="date" id="mkDate">
@@ -348,7 +348,7 @@ const DEMO = !inGAS && !API_URL;
 if (DEMO) $('demoBar').hidden = false;
 
 /* ---------- 診斷紀錄：記在這支手機裡（最近 150 筆），打卡失敗時自動傳給管理者 ---------- */
-const APP_VER = '2026-12-25e';
+const APP_VER = '2026-12-28b';
 const LOG_KEY = 'jl_log';
 let memLog = [];
 function dlog(ev, data){
@@ -849,7 +849,7 @@ $('lvSend').onclick = async () => {
 
 /* ---------- 加班 ---------- */
 // 上限、可申請天數由後端 otInfo 帶入；讀到之前先用這些
-let otInfo = { months:{}, days:{}, holidays:[], driver:false, back:7, ahead:60, monthWarn:46, dayWarn:12 };
+let otInfo = { months:{}, days:{}, holidays:[], driver:false, back:3, ahead:60, monthWarn:46, dayWarn:12 };
 const r2 = n => Math.round(n * 100) / 100;
 function otIsWorkday(ds){ return WORK.days.includes(new Date(ds + 'T00:00:00').getDay()) && !otInfo.holidays.includes(ds.replace(/-/g,'/')); }
 function otCalc(){
@@ -932,11 +932,26 @@ function setKind(k){
   $('mkTime').value = k === 'in' ? '08:00' : '17:00';
 }
 $('mkIn').onclick = () => setKind('in'); $('mkOut').onclick = () => setKind('out');
+let mkInfo = null;
+// 剩餘次數照「補卡日期」的月份算（月初可以補上個月的卡）
+function mkUsed(){
+  const ym = $('mkDate').value.slice(0,7).replace('-','/');
+  return mkInfo.months && ym in mkInfo.months ? mkInfo.months[ym] : mkInfo.used;
+}
+function mkLabel(){ const v = $('mkDate').value; return !v || v.slice(0,7) === ymd(new Date()).slice(0,7) ? '本月' : Number(v.slice(5,7)) + ' 月'; }
+function mkQuota(){
+  if (!mkInfo) return;
+  const used = mkUsed(), limit = mkInfo.limit;
+  $('mkLeft').textContent = Math.max(0, limit - used);
+  $('mkQuota').textContent = mkLabel() + '剩餘次數（已用 ' + used + ' / ' + limit + '）';
+  $('mkSend').disabled = used >= limit;
+}
+$('mkDate').addEventListener('change', mkQuota); $('mkDate').addEventListener('input', mkQuota);
 function renderMk(r){
+  mkInfo = r;
   $('mkLimit').textContent = r.limit;
-  $('mkLeft').textContent = Math.max(0, r.limit - r.used);
-  $('mkQuota').textContent = '本月剩餘次數（已用 ' + r.used + ' / ' + r.limit + '）';
-  $('mkSend').disabled = r.used >= r.limit;
+  if (r.oldest) $('mkDate').min = r.oldest.replace(/\//g,'-');
+  mkQuota();
   $('mkList').innerHTML = !r.list.length ? '<div class="empty">還沒有申請紀錄</div>' : r.list.map(m =>
     `<div class="rec"><span class="tag ${m.kind==='上班打卡'?'in':'out'}">${m.kind==='上班打卡'?'上班':'下班'}</span>
       <div style="flex:1"><div class="tm" style="font-size:17px">${esc(m.date)} ${esc(String(m.time).slice(0,5))}</div>
@@ -945,15 +960,15 @@ function renderMk(r){
 async function openMk(){
   $('vMain').hidden = true; $('vMk').hidden = false; window.scrollTo(0,0);
   const now = new Date(); $('mkDate').max = ymd(now);
-  $('mkDate').min = ymd(new Date(now - 31*86400000));
-  if (!$('mkDate').value) $('mkDate').value = ymd(now);
+  $('mkDate').min = ymd(new Date(now.getFullYear(), now.getMonth() - (now.getDate() <= 3 ? 1 : 0), 1));   // 每月 3 日前可補上個月；以後端回傳的 oldest 為準
+  if (!$('mkDate').value || $('mkDate').value < $('mkDate').min) $('mkDate').value = ymd(now);
   $('mkErr').textContent = ''; $('mkOk').textContent = '';
   const u = store.get();
   try{
     const r = await call({ action:'makeupInfo', empId:u.empId, token:u.token });
     if (!r.ok) throw new Error(r.error);
     renderMk(r);
-    if (r.used >= r.limit) limitPopup('本月已補卡 ' + r.used + ' 次，已達每月 ' + r.limit + ' 次上限。');
+    if (mkUsed() >= r.limit) limitPopup(mkLabel() + '已補卡 ' + mkUsed() + ' 次，已達每月 ' + r.limit + ' 次上限。');
   }catch(e){ $('mkList').innerHTML = '<div class="empty">讀取失敗：' + esc(e.message) + '</div>'; }
 }
 $('btnMk').onclick = openMk;
@@ -969,9 +984,9 @@ $('mkSend').onclick = async () => {
       date:$('mkDate').value, time:$('mkTime').value, reason:$('mkReason').value.trim() });
     if (!r.ok) throw new Error(r.error);
     renderMk(r); $('mkReason').value = '';
-    $('mkOk').textContent = '已送出，等待主管簽核。' + (r.used >= r.limit ? '本月補卡次數已全部用完。' : '');
+    $('mkOk').textContent = '已送出，等待主管簽核。' + (r.used >= r.limit ? mkLabel() + '補卡次數已全部用完。' : '');
     overlay('ok','✓','補卡已送出', ($('mkDate').value || '').replace(/-/g,'/') + '　' + $('mkTime').value + '　' + (mkKind === 'out' ? '下班' : '上班'),
-            '等待主管簽核，核准後會自動寫入打卡紀錄。' + (r.used >= r.limit ? '\n本月補卡次數已全部用完。' : ''), true);
+            '等待主管簽核，核准後會自動寫入打卡紀錄。' + (r.used >= r.limit ? '\n' + mkLabel() + '補卡次數已全部用完。' : ''), true);
   }catch(e){
     const msg = (e && e.message) || String(e);
     $('mkErr').textContent = msg; $('mkSend').disabled = false;
