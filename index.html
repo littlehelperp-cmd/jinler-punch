@@ -196,6 +196,13 @@
   <button class="link diagLink" id="btnDiag">打卡有問題？問題回報</button>
 </div>
 
+<!-- 請假超過規定時數時的提醒 -->
+<div id="vOver" class="diag" hidden role="alertdialog" aria-modal="true" aria-labelledby="ovTtl"><div class="dbox">
+  <b id="ovTtl">⚠️ 請先詢問主管</b>
+  <p style="font-size:17px;color:var(--ink);line-height:1.7">這次請假可能超過規定時數，請先詢問主管。</p>
+  <div class="drow"><button id="ovBack" class="ghost">返回修改</button><button id="ovSend">已詢問主管<br>確定送出</button></div>
+</div></div>
+
 <!-- 選「原住民假」時的警示 -->
 <div id="vWarn" class="diag" hidden role="alertdialog" aria-modal="true" aria-labelledby="wTtl"><div class="dbox">
   <b id="wTtl">⚠️ 請先確認</b>
@@ -350,7 +357,7 @@ const DEMO = !inGAS && !API_URL;
 if (DEMO) $('demoBar').hidden = false;
 
 /* ---------- 診斷紀錄：記在這支手機裡（最近 150 筆），打卡失敗時自動傳給管理者 ---------- */
-const APP_VER = '2026-12-29e';
+const APP_VER = '2026-12-29g';
 const LOG_KEY = 'jl_log';
 let memLog = [];
 function dlog(ev, data){
@@ -878,7 +885,10 @@ $('lvFile').addEventListener('change', () => {
   lvFile = $('lvFile').files[0] || null;
   $('lvFileName').innerHTML = lvFile ? '<b>' + esc(lvFile.name) + '</b>' : '點這裡拍照或選擇檔案';
 });
-$('lvSend').onclick = async () => {
+$('lvSend').onclick = () => sendLeave(false);
+$('ovBack').onclick = () => { $('vOver').hidden = true; };
+$('ovSend').onclick = () => { $('vOver').hidden = true; sendLeave(true); };
+async function sendLeave(overOk){
   const u = store.get();
   $('lvErr').textContent = ''; $('lvOk').textContent = '';
   const type = $('lvType').value, hours = $('lvHours').value.trim();
@@ -893,7 +903,8 @@ $('lvSend').onclick = async () => {
   try{
     const file = lvFile ? await readFile(lvFile) : null;
     const r = await call({ action:'leaveApply', empId:u.empId, token:u.token, type, other, start, end, hours,
-      reason:$('lvReason').value.trim(), agent:$('lvAgent').value.trim(), file });
+      reason:$('lvReason').value.trim(), agent:$('lvAgent').value.trim(), file, overOk });
+    if (r.over){ $('vOver').hidden = false; $('ovBack').focus(); return; }   // 還沒送出，等員工確認
     if (!r.ok) throw new Error(r.error);
     renderLv(r.list);
     if (bal){ if (type === '特休假' && end.slice(0,10).replace(/-/g,'/') <= bal.end) bal.pending = num2(bal.pending + Number(hours)); if (type === '補休') bal.compPending = num2(bal.compPending + Number(hours)); if (type === '遠端' && start.slice(0,7).replace(/\//g,'-') === ymd(new Date()).slice(0,7) && end.slice(0,7).replace(/\//g,'-') === ymd(new Date()).slice(0,7)) bal.remotePending = num2(bal.remotePending + Number(hours)); if (type === '原住民假' && start.slice(0,4) === ymd(new Date()).slice(0,4) && end.slice(0,4) === start.slice(0,4)) bal.tribePending = num2((bal.tribePending || 0) + Number(hours)); renderBal(); }
@@ -903,7 +914,7 @@ $('lvSend').onclick = async () => {
     overlay('ok','✓','請假已送出', (other || type) + '　' + hours + ' 小時', '等待主管簽核，核准後會顯示「已核准」。', true);
   }catch(e){ $('lvErr').textContent = (e && e.message) || String(e); }
   finally{ $('lvSend').disabled = false; $('lvSend').textContent = '送出請假'; }
-};
+}
 
 /* ---------- 加班 ---------- */
 // 上限、可申請天數由後端 otInfo 帶入；讀到之前先用這些
@@ -1067,6 +1078,20 @@ function demoStats(){
   if (outs.length){ const o = m(outs[outs.length-1].time); st.early = o < 1020 ? 1 : 0; st.ot = 0; }
   return st;
 }
+/* 展示模式的超時檢查，規則和後端 balOverLimit_ 相同：已核准＋簽核中＋這次，2027/01/01 起算 */
+function demoOver(req){
+  const days = l => { const out = [], e = l.end.slice(0,10).replace(/-/g,'/'), d = new Date(l.start.slice(0,10).replace(/-/g,'/'));
+    for (let i = 0; i < 400; i++, d.setDate(d.getDate() + 1)){ const k = ymd(d).replace(/-/g,'/'); if (k > e) break;
+      if (WORK.days.includes(d.getDay()) && !WORK.holidays.includes(k)) out.push(k); }
+    return out; };
+  const sum = (ls, type, pre) => ls.filter(l => l.type === type).reduce((t, l) => { const a = days(l);
+    return t + (a.length ? Number(l.hours) * a.filter(k => k >= '2027/01/01' && k.startsWith(pre)).length / a.length : 0); }, 0);
+  const used = (ls, ym) => { const y = ym.slice(0,4), care = sum(ls,'家庭照顧假',y);
+    return [[sum(ls,'生理假',ym),8],[sum(ls,'事假',y)+care,112],[care,56],[sum(ls,'病假',y)+Math.max(0,sum(ls,'生理假',y)-24),240]]; };
+  const old = demoLv.filter(l => l.status !== 'REJ'), all = old.concat([req]);
+  return [...new Set(days(req).map(k => k.slice(0,7)))].some(ym => { const a = used(old, ym), b = used(all, ym);
+    return b.some((x, i) => x[0] > a[i][0] + .001 && x[0] > x[1] + .001); });
+}
 async function demoApi(req){
   await new Promise(r => setTimeout(r, 600));
   if (req.action === 'clientLog') return { ok:true };
@@ -1085,6 +1110,7 @@ async function demoApi(req){
   if (req.action === 'balance') return { ok:true, show:true, start:'2026/03/15', end:'2027/03/14', total:56, used:16, pending:0, left:40, comp:3, compPending:0, compNext:'2027/03/14', compNextH:2, remote:8, remoteUsed:2, remotePending:0, remoteLeft:6, tribe:24, tribeUsed:8, tribePending:0, tribeLeft:16, other:'病假 8、事假 4' };
   if (req.action === 'leaveInfo') return { ok:true, types:['病假','特休假','補休','生理假','事假','公假','喪假','家庭照顧假','遠端','婚假','產假','陪產假','育嬰假','原住民假','其他'], holidays:['2026/12/25','2027/01/01'], list:demoLv };
   if (req.action === 'leaveApply'){
+    if (!req.overOk && demoOver(req)) return { ok:false, over:true, error:'這次請假可能超過規定時數，請先詢問主管。' };
     demoLv.unshift({ type:req.type, start:req.start.replace(/-/g,'/'), end:req.end.replace(/-/g,'/'), hours:Number(req.hours), reason:(req.other?'【'+req.other+'】':'')+req.reason, hasFile:!!req.file, status:'P' });
     return { ok:true, list:demoLv };
   }
