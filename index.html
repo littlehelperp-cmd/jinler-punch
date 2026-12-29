@@ -350,7 +350,7 @@ const DEMO = !inGAS && !API_URL;
 if (DEMO) $('demoBar').hidden = false;
 
 /* ---------- 診斷紀錄：記在這支手機裡（最近 150 筆），打卡失敗時自動傳給管理者 ---------- */
-const APP_VER = '2026-12-29c';
+const APP_VER = '2026-12-29d';
 const LOG_KEY = 'jl_log';
 let memLog = [];
 function dlog(ev, data){
@@ -621,18 +621,22 @@ $('dSend').onclick = async () => {
 
 /* ---------- 登入 ---------- */
 function showLogin(){ $('vMain').hidden = true; $('vMk').hidden = true; $('vMon').hidden = true; $('vLv').hidden = true; $('vOt').hidden = true; $('vLogin').hidden = false; }
+// 記住這個單位有開哪些申請，下次一打開就先顯示按鈕，不用等連線
+const FEAT_KEY = SITE.userKey + '_feat';
+function showBtns(f){ $('btnMk').hidden = !f.makeup; $('btnLv').hidden = !f.leave; $('btnOt').hidden = !f.overtime; }
 async function showMain(){
   const u = store.get();
   $('vLogin').hidden = true; $('vMain').hidden = false;
   $('who').textContent = u.name;
   startGps();
+  try{ const f = JSON.parse(localStorage.getItem(FEAT_KEY) || 'null'); if (f) showBtns(f); }catch(e){}
   try{
     const r = await call({ action:'today', empId:u.empId, token:u.token });
     if (!r.ok) throw new Error(r.error);
     render(r.punches); renderStats(r.stats);
-    $('btnMk').hidden = !r.makeup;
-    $('btnLv').hidden = !r.leave;
-    $('btnOt').hidden = !r.overtime;
+    const f = { makeup: !!r.makeup, leave: !!r.leave, overtime: !!r.overtime };
+    showBtns(f);
+    try{ localStorage.setItem(FEAT_KEY, JSON.stringify(f)); }catch(e){}
   }catch(e){
     if (/重新登入/.test(e.message)) { store.clear(); showLogin(); }
     else $('list').innerHTML = '<div class="empty">讀取失敗：' + esc(e.message) + '</div>';
