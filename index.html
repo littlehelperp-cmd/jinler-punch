@@ -159,7 +159,7 @@
   <h1>第一次使用</h1>
   <p>輸入一次就好，之後打開直接打卡。</p>
   <label for="inId">員工編號</label>
-  <input id="inId" autocapitalize="characters" autocomplete="off" placeholder="例：JL00006">
+  <input id="inId" autocapitalize="characters" autocomplete="off" placeholder="例：JL00000">
   <label for="inPin">手機末四碼</label>
   <input id="inPin" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="••••">
   <button class="primary" id="btnLogin">開始使用</button>
@@ -253,7 +253,7 @@
 <div id="vOt" class="wrap" hidden>
   <div><button class="back" id="otBack">‹ 返回打卡</button></div>
   <h2 style="margin:6px 0 0;font-size:24px">加班申請</h2>
-  <div style="color:var(--muted);font-size:14px;margin-top:6px">送出後由主管在 Ragic 簽核，核准的時數換成補休。加班當天一樣要打上下班卡。</div>
+  <div style="color:var(--muted);font-size:14px;margin-top:6px">送出後由主管在 Ragic 簽核。加班當天一樣要打上下班卡。</div>
 
   <label for="otDate">加班日期</label>
   <input type="date" id="otDate">
@@ -328,9 +328,9 @@ const $ = id => document.getElementById(id);
 
 /* ---------- 單位：網址加 ?site=shiyi 是拾憶日照、?site=anxin 是安欣日照，沒加就是今樂日照 ---------- */
 const SITES = {
-  jinle: { name: '今樂日照', short: '今樂打卡', eg: 'JL00006', userKey: 'jl_punch_user' },
-  shiyi: { name: '拾憶日照', short: '拾憶打卡', eg: 'SY00003', userKey: 'sy_punch_user' },
-  anxin: { name: '安欣日照', short: '安欣打卡', eg: 'CX00001', userKey: 'cx_punch_user' },
+  jinle: { name: '今樂日照', short: '今樂打卡', eg: 'JL00000', userKey: 'jl_punch_user' },
+  shiyi: { name: '拾憶日照', short: '拾憶打卡', eg: 'SY00000', userKey: 'sy_punch_user' },
+  anxin: { name: '安欣日照', short: '安欣打卡', eg: 'CX00000', userKey: 'cx_punch_user' },
 };
 const SITE_KEY = (() => { try{ const k = new URLSearchParams(location.search).get('site'); return SITES[k] ? k : 'jinle'; }catch(e){ return 'jinle'; } })();
 const SITE = SITES[SITE_KEY];
@@ -350,7 +350,7 @@ const DEMO = !inGAS && !API_URL;
 if (DEMO) $('demoBar').hidden = false;
 
 /* ---------- 診斷紀錄：記在這支手機裡（最近 150 筆），打卡失敗時自動傳給管理者 ---------- */
-const APP_VER = '2026-12-29d';
+const APP_VER = '2026-12-29e';
 const LOG_KEY = 'jl_log';
 let memLog = [];
 function dlog(ev, data){
