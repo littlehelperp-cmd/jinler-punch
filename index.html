@@ -197,8 +197,8 @@
 </div>
 
 <!-- 請假超過規定時數時的提醒 -->
-<div id="vOver" class="diag" hidden role="alertdialog" aria-modal="true" aria-labelledby="ovTtl"><div class="dbox">
-  <b id="ovTtl">⚠️ 請先詢問主管</b>
+<div id="vOver" class="diag" hidden role="alertdialog" aria-modal="true" aria-labelledby="overTtl"><div class="dbox">
+  <b id="overTtl">⚠️ 請先詢問主管</b>
   <p style="font-size:17px;color:var(--ink);line-height:1.7">這次請假可能超過規定時數，請先詢問主管。</p>
   <div class="drow"><button id="ovBack" class="ghost">返回修改</button><button id="ovSend">已詢問主管<br>確定送出</button></div>
 </div></div>
@@ -357,7 +357,7 @@ const DEMO = !inGAS && !API_URL;
 if (DEMO) $('demoBar').hidden = false;
 
 /* ---------- 診斷紀錄：記在這支手機裡（最近 150 筆），打卡失敗時自動傳給管理者 ---------- */
-const APP_VER = '2026-12-29g';
+const APP_VER = '2026-12-29h';
 const LOG_KEY = 'jl_log';
 let memLog = [];
 function dlog(ev, data){
