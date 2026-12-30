@@ -357,7 +357,7 @@ const DEMO = !inGAS && !API_URL;
 if (DEMO) $('demoBar').hidden = false;
 
 /* ---------- 診斷紀錄：記在這支手機裡（最近 150 筆），打卡失敗時自動傳給管理者 ---------- */
-const APP_VER = '2026-12-29h';
+const APP_VER = '2026-12-30a';
 const LOG_KEY = 'jl_log';
 let memLog = [];
 function dlog(ev, data){
@@ -487,7 +487,7 @@ function restartGps(){
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') { dlog('切到背景'); return; }
   dlog('回到前景');
-  if (!$('vMain').hidden) restartGps();
+  if (!$('vMain').hidden) { restartGps(); if (todayFailed) loadToday(); }
 });
 function freshBest(){ return best && Date.now() - bestAt < GPS_FRESH_MS ? best : null; }
 function getFreshPos(onWait){
@@ -589,6 +589,7 @@ async function punch(kind){
     if (!alive()) return;
     if (!r.ok) throw new Error(r.error);
     dlog(label + '打卡成功', r.dup ? '（重複）' : '');
+    todaySeq++; todayFailed = false;             // 還在讀的舊紀錄作廢，不要蓋掉剛打的卡
     render(r.punches); renderStats(r.stats);
     overlay(kind, '✓', r.dup ? '剛剛已經打過' + label + '卡' : label + '打卡成功', hhmm(r.time), r.place);
     const extra = [];
@@ -637,16 +638,47 @@ async function showMain(){
   $('who').textContent = u.name;
   startGps();
   try{ const f = JSON.parse(localStorage.getItem(FEAT_KEY) || 'null'); if (f) showBtns(f); }catch(e){}
+  loadToday();
+}
+// 讀今天的紀錄。只是讀取，連線中斷可以放心自動再試（不會重複打卡；打卡本身不會自動重送）
+const TODAY_RETRY_MS = [1500, 3000];   // 第 1、2 次重試前各等多久
+const TODAY_GIVEUP_MS = 20000;         // 已經等超過這麼久就不再自動試，改顯示「重新讀取」
+let todaySeq = 0, todayFailed = false;
+async function loadToday(){
+  const u = store.get(); if (!u) return;
+  const my = ++todaySeq, t0 = Date.now();
+  const alive = () => my === todaySeq;     // 又重新讀、換人登入、或剛打卡成功 → 這次的舊結果不顯示
+  todayFailed = false;
+  if ($('btnToday')) $('list').innerHTML = '<div class="empty">載入中…</div>';
   try{
-    const r = await call({ action:'today', empId:u.empId, token:u.token });
+    let r;
+    for (let i = 0; ; i++){
+      try{ r = await call({ action:'today', empId:u.empId, token:u.token }); break; }
+      catch(e){
+        if (!alive()) return;
+        if (i >= TODAY_RETRY_MS.length || Date.now() - t0 > TODAY_GIVEUP_MS) { e.net = true; throw e; }
+        await new Promise(ok => setTimeout(ok, TODAY_RETRY_MS[i]));
+        if (!alive()) return;
+        dlog('重新連線', '第 ' + (i + 1) + ' 次');
+      }
+    }
+    const now = store.get();
+    if (r.ok && now && now.empId === u.empId) {      // 剛打完卡時，紀錄用打卡回來的那份，申請按鈕照樣更新
+      const f = { makeup: !!r.makeup, leave: !!r.leave, overtime: !!r.overtime };
+      showBtns(f);
+      try{ localStorage.setItem(FEAT_KEY, JSON.stringify(f)); }catch(e){}
+    }
+    if (!alive()) return;
     if (!r.ok) throw new Error(r.error);
     render(r.punches); renderStats(r.stats);
-    const f = { makeup: !!r.makeup, leave: !!r.leave, overtime: !!r.overtime };
-    showBtns(f);
-    try{ localStorage.setItem(FEAT_KEY, JSON.stringify(f)); }catch(e){}
   }catch(e){
-    if (/重新登入/.test(e.message)) { store.clear(); showLogin(); }
-    else $('list').innerHTML = '<div class="empty">讀取失敗：' + esc(e.message) + '</div>';
+    if (!alive()) return;
+    const msg = (e && e.message) || String(e);
+    if (/重新登入/.test(msg)) { store.clear(); showLogin(); return; }
+    todayFailed = true;
+    $('list').innerHTML = '<div class="empty">' + (e.net ? '網路不穩，讀不到今天的紀錄。' : '讀取失敗：' + esc(msg)) +
+      '<br><button class="link" id="btnToday" style="padding:10px 0;font-size:16px;font-weight:bold">重新讀取</button></div>';
+    $('btnToday').onclick = loadToday;
   }
 }
 $('btnLogin').onclick = async () => {
@@ -662,7 +694,7 @@ $('btnLogin').onclick = async () => {
   finally{ $('btnLogin').disabled = false; }
 };
 $('inPin').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnLogin').click(); });
-$('btnLogout').onclick = () => { if (confirm('要換別的員工登入嗎？')) { store.clear(); showLogin(); } };
+$('btnLogout').onclick = () => { if (confirm('要換別的員工登入嗎？')) { todaySeq++; store.clear(); showLogin(); } };
 
 /* ---------- 本月紀錄 ---------- */
 const WD = ['日','一','二','三','四','五','六'];
