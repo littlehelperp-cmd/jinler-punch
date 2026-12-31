@@ -97,7 +97,22 @@
   #btnMk{background:#ffe0e6;border-color:#fcc6d1;color:#a23d58}
   #btnLv{background:#ebe3ff;border-color:#d6c8fb;color:#5b3d9e}
   #btnOt{background:#fff0d6;border-color:#f8dcaa;color:#8a5a14}
-  #btnMon:active,#btnMk:active,#btnLv:active,#btnOt:active{transform:scale(.98);filter:brightness(.97)}
+  #btnBal{background:#d9f5e5;border-color:#b3e6c9;color:#1f6b45}
+  /* 有「剩餘假期」時五顆：上排查詢兩顆、下排申請三顆 */
+  .menu.five{display:flex;flex-wrap:wrap}
+  .menu.five .sec{flex:1 1 28%;min-width:0;width:auto;padding-left:4px;padding-right:4px;font-size:16px}
+  .menu.five #btnMon,.menu.five #btnBal{flex-basis:45%;font-size:17px}
+  /* 剩餘假期頁 */
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+  .bx{border-radius:18px;padding:14px 16px;border:1.5px solid;min-width:0}
+  .bx b{font-size:15px}.bx .n{font-size:32px;font-weight:800;margin:4px 0 2px}.bx .n small{font-size:15px;font-weight:600}
+  .bx p{margin:2px 0 0;font-size:13px;line-height:1.5}
+  .bx.b1{background:#e8f3ff;border-color:#b9dbfb;color:#2c5d8a}.bx.b2{background:#e6f8ee;border-color:#b3e6c9;color:#1f6b45}
+  .bx.b3{background:#f3edff;border-color:#d6c8fb;color:#5b3d9e}.bx.b4{background:#fff5e3;border-color:#f8dcaa;color:#8a5a14}
+  #balUsed .pl{font-size:13px;color:var(--muted);margin-bottom:4px}
+  #balUsed .row{display:flex;justify-content:space-between;font-size:15px;padding:9px 0;border-bottom:1px solid var(--line)}
+  #balUsed .row:last-child{border:0}
+  #btnMon:active,#btnBal:active,#btnMk:active,#btnLv:active,#btnOt:active{transform:scale(.98);filter:brightness(.97)}
   .back{background:none;border:0;font-size:17px;color:var(--brand);padding:8px 0;font-weight:600}
   .quota{display:flex;align-items:baseline;gap:8px;margin:14px 0 4px}
   .quota b{font-size:34px}.quota span{color:var(--muted)}
@@ -189,6 +204,7 @@
   </div>
   <div class="menu">
     <button class="sec" id="btnMon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>本月紀錄</span></button>
+    <button class="sec" id="btnBal" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M9 15l2 2 4-4"/></svg><span>剩餘假期</span></button>
     <button class="sec" id="btnMk" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8 18.5z"/><path d="M14.5 6l3.5 3.5"/></svg><span>申請補卡</span></button>
     <button class="sec" id="btnLv" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h8l4.5 4.5v12.5H6z"/><path d="M14 3.5V8h4.5M9 12.5h6M9 16h4"/></svg><span>請假申請</span></button>
     <button class="sec" id="btnOt" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg><span>加班申請</span></button>
@@ -219,12 +235,20 @@
   <div id="dMsg"></div>
 </div></div>
 
+<!-- 剩餘假期（Ragic「開放顯示」選「是」的員工才有按鈕） -->
+<div id="vBal" class="wrap" hidden>
+  <div><button class="back" id="balBack">‹ 返回打卡</button></div>
+  <h2 style="margin:6px 0 0;font-size:24px">剩餘假期</h2>
+  <div class="empty" id="balMsg">載入中…</div>
+  <div class="two" id="balCards"></div>
+  <div class="card" id="balUsed" hidden></div>
+</div>
+
 <!-- 請假申請 -->
 <div id="vLv" class="wrap" hidden>
   <div><button class="back" id="lvBack">‹ 返回打卡</button></div>
   <h2 style="margin:6px 0 0;font-size:24px">請假申請</h2>
   <div style="color:var(--muted);font-size:14px;margin-top:6px">送出後由主管在 Ragic 簽核。核准後，請假時段不會算遲到或早退。</div>
-  <div class="card" id="balBox" hidden></div>
 
   <label for="lvType">假別</label>
   <select id="lvType"></select>
@@ -357,7 +381,7 @@ const DEMO = !inGAS && !API_URL;
 if (DEMO) $('demoBar').hidden = false;
 
 /* ---------- 診斷紀錄：記在這支手機裡（最近 150 筆），打卡失敗時自動傳給管理者 ---------- */
-const APP_VER = '2027-01-01a';
+const APP_VER = '2027-01-01c';
 const LOG_KEY = 'jl_log';
 let memLog = [];
 function dlog(ev, data){
@@ -651,10 +675,17 @@ $('dSend').onclick = async () => {
 };
 
 /* ---------- 登入 ---------- */
-function showLogin(){ $('vMain').hidden = true; $('vMk').hidden = true; $('vMon').hidden = true; $('vLv').hidden = true; $('vOt').hidden = true; $('vLogin').hidden = false; }
+function showLogin(){ $('vMain').hidden = true; $('vMk').hidden = true; $('vMon').hidden = true; $('vLv').hidden = true; $('vOt').hidden = true; $('vBal').hidden = true; $('vLogin').hidden = false;
+  balSeq++; bal = null; balFail = false; balAsked = ''; renderBal(); }          // 換人登入時不能留著上一位的假期
 // 記住這個單位有開哪些申請，下次一打開就先顯示按鈕，不用等連線
 const FEAT_KEY = SITE.userKey + '_feat';
-function showBtns(f){ $('btnMk').hidden = !f.makeup; $('btnLv').hidden = !f.leave; $('btnOt').hidden = !f.overtime; }
+function showBtns(f){
+  $('btnMk').hidden = !f.makeup; $('btnLv').hidden = !f.leave; $('btnOt').hidden = !f.overtime;
+  const u = store.get(), on = !!(u && f.bal && f.bal === u.empId);      // 記的是員工編號：同一支手機換人登入不會誤顯示
+  $('btnBal').hidden = !on; document.querySelector('.menu').classList.toggle('five', on);
+}
+function readFeat(){ try{ return JSON.parse(localStorage.getItem(FEAT_KEY) || '{}') || {}; }catch(e){ return {}; } }
+function saveFeat(part){ const f = Object.assign(readFeat(), part); showBtns(f); try{ localStorage.setItem(FEAT_KEY, JSON.stringify(f)); }catch(e){} }
 async function showMain(){
   const u = store.get();
   $('vLogin').hidden = true; $('vMain').hidden = false;
@@ -688,8 +719,8 @@ async function loadToday(){
     const now = store.get();
     if (r.ok && now && now.empId === u.empId) {      // 剛打完卡時，紀錄用打卡回來的那份，申請按鈕照樣更新
       const f = { makeup: !!r.makeup, leave: !!r.leave, overtime: !!r.overtime };
-      showBtns(f);
-      try{ localStorage.setItem(FEAT_KEY, JSON.stringify(f)); }catch(e){}
+      saveFeat(f);
+      if (balAsked !== u.empId) loadBal();       // 今天的紀錄讀完才在背景問一次，不拖慢打卡
     }
     if (!alive()) return;
     if (!r.ok) throw new Error(r.error);
@@ -809,23 +840,41 @@ let bal = null;
 const md = d => String(d||'').replace(/^(\d+)\/0?(\d+)\/0?(\d+)$/, '$1/$2/$3');
 const num2 = n => Math.round(n * 100) / 100;
 const hrTxt = h => Math.abs(num2(h)) + ' 小時';
+let balSeq = 0, balFail = false, balAsked = '';     // balAsked：這次打開後已經問過「能不能看」的員工
 function renderBal(){
-  $('balBox').hidden = !bal; if (!bal){ $('balHint').hidden = true; return; }
-  const none = !bal.total && !bal.used, wait = none && bal.start && bal.start > ymd(new Date()).replace(/-/g,'/');
-  const line = (name, big, sub) => `<div class="rec"><span class="tag mk">${name}</span><div style="flex:1"><div class="tm" style="font-size:19px">${esc(big)}</div>${sub.filter(Boolean).map(t => `<div class="pl">${esc(t)}</div>`).join('')}</div></div>`;
-  $('balBox').innerHTML = '<h3>我的剩餘假期</h3>' +
-    line('特休', wait ? '還沒有特休' : bal.left < 0 ? '已超過 ' + hrTxt(bal.left) : '剩 ' + hrTxt(bal.left),
-      wait ? [md(bal.start) + ' 滿半年後有 24 小時'] : ['可休到 ' + md(bal.end), '本期 ' + hrTxt(bal.total) + '，已休 ' + hrTxt(bal.used) + (bal.pending ? '，簽核中 ' + hrTxt(bal.pending) : '')]) +
-    line('補休', '剩 ' + bal.comp + ' 小時', [bal.compNext ? '其中 ' + bal.compNextH + ' 小時最晚 ' + md(bal.compNext) + ' 休完' : '', bal.compPending ? '簽核中 ' + bal.compPending + ' 小時' : '']) +
-    (bal.remote > 0 ? line('遠端', bal.remoteLeft < 0 ? '已超過 ' + hrTxt(bal.remoteLeft) : '剩 ' + hrTxt(bal.remoteLeft), ['本月 ' + hrTxt(bal.remote) + '，已用 ' + hrTxt(bal.remoteUsed) + (bal.remotePending ? '，簽核中 ' + hrTxt(bal.remotePending) : ''), '每月 1 日重新計算']) : '') +
-    (bal.tribe > 0 ? line('原住民假', bal.tribeLeft < 0 ? '已超過 ' + hrTxt(bal.tribeLeft) : '剩 ' + hrTxt(bal.tribeLeft), ['今年 ' + hrTxt(bal.tribe) + '，已用 ' + hrTxt(bal.tribeUsed) + (bal.tribePending ? '，簽核中 ' + hrTxt(bal.tribePending) : ''), '每年 1 月 1 日重新計算']) : '') +
-    (bal.other ? `<div class="pl" style="margin-top:8px">今年已請（小時）：${esc(bal.other)}</div>` : '');
   balHint();
+  if (!bal){
+    $('balCards').innerHTML = ''; $('balUsed').innerHTML = ''; $('balUsed').hidden = true;
+    $('balMsg').hidden = false;
+    $('balMsg').innerHTML = balFail ? '網路不穩，讀不到剩餘假期。<br><button class="link" id="balAgain" style="padding:10px 0;font-size:16px;font-weight:bold">重新讀取</button>' : '載入中…';
+    if (balFail) $('balAgain').onclick = loadBal;
+    return;
+  }
+  $('balMsg').hidden = true;
+  const none = !bal.total && !bal.used, wait = none && bal.start && bal.start > ymd(new Date()).replace(/-/g,'/');
+  const card = (cls, name, left, sub) => `<div class="bx ${cls}"><b>${name}</b><div class="n">${left == null ? '<small>還沒有</small>' : (left < 0 ? '<small>已超過</small> ' : '') + Math.abs(num2(left)) + ' <small>小時</small>'}</div>${sub.filter(Boolean).map(t => `<p>${esc(t)}</p>`).join('')}</div>`;
+  const wip = h => h ? '簽核中 ' + num2(h) + ' 小時' : '';
+  $('balCards').innerHTML =
+    card('b1', '特休', wait ? null : bal.left, wait ? [md(bal.start) + ' 滿半年後有 24 小時'] : ['可休到 ' + md(bal.end), '共 ' + num2(bal.total) + '，已休 ' + num2(bal.used), wip(bal.pending)]) +
+    card('b2', '補休', bal.comp, [bal.compNext ? '其中 ' + bal.compNextH + ' 小時最晚 ' + md(bal.compNext) + ' 休完' : '', wip(bal.compPending)]) +
+    (bal.remote > 0 ? card('b3', '本月遠端', bal.remoteLeft, ['共 ' + num2(bal.remote) + '，已用 ' + num2(bal.remoteUsed), wip(bal.remotePending), '每月 1 日重新計算']) : '') +
+    (bal.tribe > 0 ? card('b4', '原住民假', bal.tribeLeft, ['共 ' + num2(bal.tribe) + '，已用 ' + num2(bal.tribeUsed), wip(bal.tribePending), '每年 1/1 重新計算']) : '');
+  // 已請的假：後端給「2026/03/15～2027/03/14：事假 68、病假 4」，和 Ragic 那一欄完全一樣；沒有日期的舊格式先不顯示
+  const m = String(bal.other || '').match(/^(.+)～(.+)：(.+)$/);
+  $('balUsed').hidden = !m;
+  if (m) $('balUsed').innerHTML = `<h3>已請的假</h3><div class="pl">${esc(md(m[1]) + '～' + md(m[2]))} 已核准的時數</div>` +
+    m[3].split('、').map(x => { const i = x.lastIndexOf(' '); return `<div class="row"><span>${esc(x.slice(0, i))}</span><span>${esc(x.slice(i + 1))} 小時</span></div>`; }).join('');
 }
 // 選特休或補休時，先算給員工看送出後剩多少；超過只提醒，仍可送出
+const REMOTE_UNIT_H = 4;      // 遠端以幾小時為單位；和 Code.gs 的 CONFIG.REMOTE_UNIT_H 相同
+const remoteBad = (t, h) => t === '遠端' && h % REMOTE_UNIT_H !== 0;
+const REMOTE_MSG = '遠端以 ' + REMOTE_UNIT_H + ' 小時為單位，請填 ' + [1, 2, 3].map(n => n * REMOTE_UNIT_H).join('、') + '…小時。';
+const HOURS_HINT = $('lvHoursHint').textContent;
 function balHint(){
   const t = $('lvType').value, h = Number($('lvHours').value), box = $('balHint');
   box.hidden = true;
+  $('lvHoursHint').textContent = t === '遠端' ? REMOTE_MSG : HOURS_HINT;
+  if (h > 0 && remoteBad(t, h)){ box.textContent = '⚠️ ' + REMOTE_MSG; box.hidden = false; return; }
   if (!bal || !(h > 0) || (t !== '特休假' && t !== '補休' && !(t === '遠端' && bal.remote > 0) && !(t === '原住民假' && bal.tribe > 0))) return;
   const sd = $('lvSD').value.replace(/-/g,'/'), ed = $('lvED').value.replace(/-/g,'/');
   let msg;
@@ -848,10 +897,21 @@ function balHint(){
   box.textContent = msg; box.hidden = false;
 }
 async function loadBal(){
-  const u = store.get(); bal = null; renderBal();
-  try{ const r = await call({ action:'balance', empId:u.empId, token:u.token }); if (r.ok && r.show && store.get() && store.get().empId === u.empId) bal = r; }catch(e){}
+  const u = store.get(); if (!u) return;
+  const my = ++balSeq;
+  balFail = false; renderBal();
+  let r = null;
+  try{ r = await call({ action:'balance', empId:u.empId, token:u.token }); }catch(e){}
+  if (my !== balSeq) return;                         // 換人登入或又重新讀 → 舊結果不用
+  if (r && r.ok) { balAsked = u.empId; bal = r.show ? r : null; saveFeat({ bal: r.show ? u.empId : '' }); }
+  else if (r && /重新登入/.test(r.error)) { if (!$('vBal').hidden) { store.clear(); showLogin(); } return; }
+  else balFail = true;
   renderBal();
+  if (!bal && !balFail && !$('vBal').hidden) { $('vBal').hidden = true; showMain(); }   // 主管剛關閉顯示
 }
+function openBal(){ $('vMain').hidden = true; $('vBal').hidden = false; window.scrollTo(0,0); loadBal(); }
+$('btnBal').onclick = openBal;
+$('balBack').onclick = () => { $('vBal').hidden = true; showMain(); };
 ['lvSD','lvST','lvED','lvET'].forEach(id => $(id).addEventListener('change', () => {
   if (id === 'lvSD' && (!$('lvED').value || $('lvED').value < $('lvSD').value)) $('lvED').value = $('lvSD').value;
   autoHours();
@@ -952,6 +1012,7 @@ async function sendLeave(overOk){
   const start = $('lvSD').value + ' ' + $('lvST').value, end = $('lvED').value + ' ' + $('lvET').value;
   if (end <= start){ $('lvErr').textContent = '結束時間要晚於開始時間'; return; }
   if (!(Number(hours) > 0)){ $('lvErr').textContent = '請填寫請假時數'; return; }
+  if (remoteBad(type, Number(hours))){ $('lvErr').textContent = REMOTE_MSG; return; }
   const other = $('lvOther').value.trim();
   if (type === '其他' && !other){ $('lvErr').textContent = '假別選「其他」請填寫假別名稱'; $('lvOther').focus(); return; }
   $('lvSend').disabled = true; $('lvSend').textContent = lvFile ? '上傳中…' : '送出中…';
@@ -1162,7 +1223,7 @@ async function demoApi(req){
     return { ok:true, month: req.month || cur, cur, prev: req.month || cur, days: req.month ? [] : days,
              sum: req.month ? {days:0,hours:0,late:0,lateDays:0,early:0,earlyDays:0,ot:0} : {days:3,hours:15.88,late:1,lateDays:1,early:1,earlyDays:1,ot:0,leaveHours:3,leavePending:8} };
   }
-  if (req.action === 'balance') return { ok:true, show:true, start:'2026/03/15', end:'2027/03/14', total:56, used:16, pending:0, left:40, comp:3, compPending:0, compNext:'2027/03/14', compNextH:2, remote:8, remoteUsed:2, remotePending:0, remoteLeft:6, tribe:24, tribeUsed:8, tribePending:0, tribeLeft:16, other:'病假 8、事假 4' };
+  if (req.action === 'balance') return { ok:true, show:true, start:'2026/03/15', end:'2027/03/14', total:56, used:16, pending:0, left:40, comp:3, compPending:0, compNext:'2027/03/14', compNextH:2, remote:8, remoteUsed:2, remotePending:0, remoteLeft:6, tribe:24, tribeUsed:8, tribePending:0, tribeLeft:16, other:'2026/03/15～2027/03/14：事假 68、病假 4、生理假 8' };
   if (req.action === 'leaveInfo') return { ok:true, types:['病假','特休假','補休','生理假','事假','公假','喪假','家庭照顧假','遠端','婚假','產假','陪產假','育嬰假','原住民假','其他'], holidays:['2026/12/25','2027/01/01'], list:demoLv };
   if (req.action === 'leaveApply'){
     if (!req.overOk && demoOver(req)) return { ok:false, over:true, error:'這次請假可能超過規定時數，請先詢問主管。' };
