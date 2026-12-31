@@ -30,7 +30,7 @@
   .gps{display:flex;align-items:center;justify-content:center;gap:8px;font-size:15px;color:var(--muted);
     margin:10px 0 22px;min-height:22px;text-align:center}
   .dot{width:10px;height:10px;border-radius:50%;background:#cbd5d3;flex:none}
-  .dot.ok{background:#16a34a}.dot.wait{background:#eab308;animation:pulse 1s infinite}.dot.bad{background:#dc2626}
+  .dot.ok{background:#16a34a;margin-top:0;min-height:0}.dot.wait{background:#eab308;animation:pulse 1s infinite}.dot.bad{background:#dc2626}
   @keyframes pulse{50%{opacity:.3}}
   .btns{display:grid;grid-template-columns:1fr 1fr;gap:14px}
   .punch{border:0;border-radius:24px;padding:30px 8px;font-size:30px;font-weight:800;color:#fff;
@@ -65,7 +65,7 @@
   /* overlay */
   .ov{position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;
     color:#fff;text-align:center;padding:30px;z-index:9}
-  .ov.show{display:flex}
+  .ov.show{display:flex;margin:0}
   .ov.in{background:var(--in)} .ov.out{background:var(--out)} .ov.busy{background:rgba(20,30,30,.78)} .ov.fail{background:#f9caca;color:#7f1d1d}
   .ov.fail .pl{opacity:1;color:#7f1d1d} .ov.fail button{background:#fff;border-color:#e99a9a;color:#7f1d1d}
   /* 補卡、請假送出後的畫面：淺綠底、深綠字 */
@@ -381,7 +381,7 @@ const DEMO = !inGAS && !API_URL;
 if (DEMO) $('demoBar').hidden = false;
 
 /* ---------- 診斷紀錄：記在這支手機裡（最近 150 筆），打卡失敗時自動傳給管理者 ---------- */
-const APP_VER = '2027-01-01c';
+const APP_VER = '2027-01-01d';
 const LOG_KEY = 'jl_log';
 let memLog = [];
 function dlog(ev, data){
