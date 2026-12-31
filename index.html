@@ -357,7 +357,7 @@ const DEMO = !inGAS && !API_URL;
 if (DEMO) $('demoBar').hidden = false;
 
 /* ---------- 診斷紀錄：記在這支手機裡（最近 150 筆），打卡失敗時自動傳給管理者 ---------- */
-const APP_VER = '2026-12-30a';
+const APP_VER = '2027-01-01a';
 const LOG_KEY = 'jl_log';
 let memLog = [];
 function dlog(ev, data){
@@ -561,6 +561,24 @@ $('ovBtn').onclick = hideOverlay;
 $('ov').onclick = e => { if (!$('ov').classList.contains('busy') && e.target.id !== 'ovBtn') hideOverlay(); };
 
 /* ---------- 打卡 ---------- */
+// 送出時斷線：不知道後端有沒有收到，所以自動重送。後端 2 分鐘內同類型的卡只會記一筆（回傳原本那筆），不會變兩筆。
+// 因此重送一定要在 2 分鐘內結束：開始送出超過 PUNCH_GIVEUP_MS 就不再重送（最慢約 35 + 30 秒）。
+const PUNCH_RETRY_MS = [1500, 3000, 5000], PUNCH_GIVEUP_MS = 35000;
+async function sendPunch(req, alive){
+  const t0 = Date.now();
+  for (let i = 0; ; i++){
+    try { const r = await call(req); if (i) r.resent = true; return r; }
+    catch(e){                                    // 只有連線失敗會到這裡；後端回覆的錯誤（不在範圍內等）不重送
+      e.net = true;
+      const wait = PUNCH_RETRY_MS[i];
+      if (!alive() || !wait || Date.now() - t0 + wait > PUNCH_GIVEUP_MS) throw e;
+      $('ovSub').textContent = '網路不穩，重新連線中，請不要關掉畫面';
+      await new Promise(ok => setTimeout(ok, wait));
+      if (!alive() || Date.now() - t0 > PUNCH_GIVEUP_MS) throw e;   // 等待時手機鎖住很久，也不再重送
+      dlog('重新送出打卡', '第 ' + (i + 1) + ' 次');
+    }
+  }
+}
 let busy = false, attempt = 0;
 async function punch(kind){
   if (busy) return; busy = true;
@@ -584,14 +602,14 @@ async function punch(kind){
     dlog('使用定位', '誤差 ' + Math.round(c.accuracy) + 'm');
     if (alive()) overlay('busy','spin', label + '打卡中…', '正在送出');
     if (navigator.vibrate) navigator.vibrate(30);
-    const r = await call({ action:'punch', kind, empId:user.empId, token:user.token,
-                           lat:c.latitude, lng:c.longitude, acc:c.accuracy });
+    const r = await sendPunch({ action:'punch', kind, empId:user.empId, token:user.token,
+                                lat:c.latitude, lng:c.longitude, acc:c.accuracy }, alive);
     if (!alive()) return;
     if (!r.ok) throw new Error(r.error);
     dlog(label + '打卡成功', r.dup ? '（重複）' : '');
     todaySeq++; todayFailed = false;             // 還在讀的舊紀錄作廢，不要蓋掉剛打的卡
     render(r.punches); renderStats(r.stats);
-    overlay(kind, '✓', r.dup ? '剛剛已經打過' + label + '卡' : label + '打卡成功', hhmm(r.time), r.place);
+    overlay(kind, '✓', r.dup && !r.resent ? '剛剛已經打過' + label + '卡' : label + '打卡成功', hhmm(r.time), r.place);
     const extra = [];
     if (r.note) extra.push(r.note);
     if (kind === 'in' && r.stats && r.stats.late > 0) extra.push('遲到');
@@ -604,7 +622,12 @@ async function punch(kind){
     const msg = (e && e.message) || String(e);
     dlog(label + '打卡失敗', msg);
     if (/重新登入/.test(msg)) { store.clear(); showLogin(); hideOverlay(); return; }
-    overlay('fail','!', label + '打卡沒有成功', '', msg, true);
+    if (e && e.net) {                            // 重送後還是連不上：可能有打到、也可能沒有，請員工看紀錄
+      overlay('fail','!', '網路不穩', '不確定' + label + '卡有沒有打到',
+        '請按「好」，看「今天的打卡」：\n有這一筆 → 不用再打\n沒有 → 再按一次「' + label + '」', true);
+      $('list').innerHTML = '<div class="empty">載入中…</div>';
+      loadToday();
+    } else overlay('fail','!', label + '打卡沒有成功', '', msg, true);
     sendLog(label + '打卡失敗：' + msg).catch(() => {});   // 自動把紀錄傳給管理者
   }finally{
     clearTimeout(cancelT);
